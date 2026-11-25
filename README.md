@@ -102,23 +102,24 @@ instantaneous frequency and the spectrum. The Targets / Readout tabs span the fu
 5. (tab) Spectrum |S(f)| of the transmitted pulse.
 
 ## Waveform controls
-Duty factor d, pulse width T and PRF are linked by d = T * PRF. The PRF slider (and box) and the T
-box keep d fixed; the duty-factor box keeps the PRF fixed. NLFM a (mix) and g (steepness) have
+Duty factor d, pulse width T and PRF are linked by d = T * PRF. The PRF and pulse-width T sliders
+(and boxes) keep d fixed; the duty-factor slider (and box) keeps the PRF fixed. Drag any of them to
+watch the waveform change gradually. NLFM a (mix) and g (steepness) have
 sliders and boxes; the NLFM preset list sets both.
 
 ## Controls
 | Control | What it does |
 |---|---|
 | Modulation | Rectangular, LFM, tangent NLFM, or phase code (Barker / Frank) |
-| Duty factor d | d = T/PRI. Changing d keeps the PRF and changes T (phase codes: T fixed, PRF changes) |
-| Pulse width T | Pulse length. Keeps d, so the PRF follows (disabled for phase codes: T = N/B) |
+| Duty factor d | Slider + box. d = T/PRI. Changing d keeps the PRF and changes T (phase codes: T fixed, PRF changes) |
+| Pulse width T | Slider (1-1000 µs) + box (up to 2000 µs). Pulse length. Keeps d, so the PRF follows (disabled for phase codes: T = N/B) |
 | PRF slider / box | Pulse repetition frequency; keeps d, so T = d/PRF. GetParams looks are 580-820 Hz |
 | Bandwidth B | Swept bandwidth (chips of width 1/B for phase codes). Sets fs = osf*B |
 | Chirp direction | Up or down sweep (LFM/NLFM) |
 | Phase code, code length | Barker 2-13 chips, or Frank M^2 chips (M = 2..8) |
 | NLFM preset, a, g | Tangent-NLFM mix a (0 = LFM) and steepness g; presets give -22 to -45 dB PSLR |
 | Oversampling fs/B | Samples per 1/B. "2 (as processed)" matches GetParams; 8 is the display default |
-| Doppler, all tgts | Doppler added to every target (Hz); per-target Doppler is in the table |
+| Doppler, all tgts | Slider (spans -B/2 to +B/2) + box. Doppler added to every target (Hz); per-target Doppler is in the table |
 | Window, applied to | Amplitude taper on the receive filter only (mismatched, SNR loss) or on the transmit pulse |
 | Eclipsing, t_rec | Receiver off during transmit [0, T + t_rec) of every PRI |
 | Noise, input SNR, new realization | Complex white noise; SNR per sample of a 0 dB target; reseed |
@@ -134,7 +135,7 @@ sliders and boxes; the NLFM preset list sets both.
 | Targets tab: table, Add/Remove, Presets | Delay or range (either column), amplitude, phase, Doppler; six teaching presets |
 | Targets tab: target range sliders | One slider (and km box) per target, within one PRI: drag a target toward another to see their responses overlap and interfere |
 | Readout tab | Waveform readout and the per-target SNR / eclipse table |
-| Mouse wheel / drag on plots | Zoom / pan. Plots 1-2 zoom together in time only; the output zooms in time and level. Zoom is kept while you move time or targets; Reset zoom restores the full view |
+| Mouse wheel / drag on plots | Zoom / pan. Plots 1-2 zoom together in time only; the output, instantaneous-frequency and spectrum plots zoom in both axes. Zoom is kept while you move time or targets; Reset zoom restores the full view |
 
 ## Readouts
 BT, compression gain 10log10(BT), theoretical resolution c/(2B), measured -3 dB width, PSLR / ISLR,

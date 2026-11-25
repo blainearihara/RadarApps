@@ -136,6 +136,91 @@ classdef AppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(numel(app.P.targets), 3);
         end
 
+        function waveformSliders(tc)
+            % Duty factor, pulse width and Doppler are slider + box pairs (like the PRF):
+            % dragging updates the model live, and model changes move the slider back.
+            app = tc.App;
+            fig = app.Figure;
+            dSl  = findall(fig, 'Tag', 'dutySlider');
+            pwSl = findall(fig, 'Tag', 'pwSlider');
+            fdSl = findall(fig, 'Tag', 'fdSlider');
+            tc.verifyNumElements([dSl pwSl fdSl], 3);
+            drag = @(sl, v) sl.ValueChangingFcn(sl, struct('Value', v));
+            release = @(sl, v) AppSmokeTest.release(sl, v);
+
+            % duty: keeps the PRF, so T = d/PRF
+            prf0 = app.P.duty / app.P.pw_s;
+            for d = [0.05 0.1 0.2]                     % a drag through several values
+                drag(dSl, d);
+                tc.verifyEqual(app.P.duty, d, 'AbsTol', 1e-12);
+                tc.verifyEqual(app.P.pw_s, d / prf0, 'RelTol', 1e-9);
+            end
+            release(dSl, 0.25);
+            tc.verifyEqual(app.P.duty, 0.25, 'AbsTol', 1e-12);
+
+            % pulse width: keeps the duty factor, the PRF follows
+            d0 = app.P.duty;
+            drag(pwSl, 120);  release(pwSl, 150);
+            tc.verifyEqual(app.P.pw_s, 150e-6, 'RelTol', 1e-12);
+            tc.verifyEqual(app.P.duty, d0, 'AbsTol', 1e-12);
+            prfSl = findall(fig, 'Tag', 'prfSlider');
+            tc.verifyEqual(prfSl.Value, d0 / 150e-6, 'RelTol', 1e-9);   % PRF slider follows
+
+            % Doppler: slider spans +-B/2 and tracks a bandwidth change
+            B = app.P.bw_hz;
+            tc.verifyEqual(fdSl.Limits, [-B/2 B/2]);
+            drag(fdSl, 1000);  release(fdSl, -2000);
+            tc.verifyEqual(app.P.fd_hz, -2000);
+            app.setParam('bw_hz', 2*B);
+            tc.verifyEqual(fdSl.Limits, [-B B]);
+            tc.verifyEqual(fdSl.Value, -2000);
+
+            % the box path still works and moves the slider
+            app.setParam('duty', 0.3);
+            tc.verifyEqual(dSl.Value, 0.3, 'AbsTol', 1e-12);
+
+            % phase codes fix T = N/B: pulse-width slider disabled, duty slider still drives d
+            app.setParam('modulation', 'PhaseCode');
+            tc.verifyEqual(char(pwSl.Enable), 'off');
+            release(dSl, 0.1);
+            tc.verifyEqual(app.P.duty, 0.1, 'AbsTol', 1e-12);
+            app.setParam('modulation', 'LFM');
+            tc.verifyEqual(char(pwSl.Enable), 'on');
+        end
+
+        function frequencyPlotsZoom(tc)
+            % Instantaneous-frequency and spectrum plots zoom/pan like the output plot; the
+            % user's zoom survives a redraw that keeps the natural window; Reset zoom restores it.
+            app = tc.App;
+            fig = app.Figure;
+            app.setParam('modulation', 'LFM');
+            % a change that moves each plot's natural window: T for f(t), B for the spectrum
+            changes = {'finstAxes', 'pw_s'; 'specAxes', 'bw_hz'};
+            for k = 1:2
+                tag = changes(k, 1);  pname = changes{k, 2};
+                ax = findall(fig, 'Tag', tag{1});
+                tc.verifyNumElements(ax, 1);
+                cls = arrayfun(@class, ax.Interactions, 'UniformOutput', false);
+                tc.verifyTrue(any(contains(cls, 'Zoom')), [tag{1} ': no zoom interaction']);
+                tc.verifyTrue(any(contains(cls, 'Pan')), [tag{1} ': no pan interaction']);
+                natX = ax.XLim;  natY = ax.YLim;
+                zx = natX(1) + [0.25 0.5] * diff(natX);  zy = natY(1) + [0.4 0.9] * diff(natY);
+                ax.XLim = zx;  ax.YLim = zy;          % what a wheel zoom does
+                app.setParam('snr_db', app.P.snr_db + 1);   % redraw, same waveform
+                tc.verifyEqual(ax.XLim, zx, 'AbsTol', 1e-12);
+                tc.verifyEqual(ax.YLim, zy, 'AbsTol', 1e-12);
+                btn = findall(fig, 'Type', 'uibutton', 'Text', 'Reset zoom');
+                btn.ButtonPushedFcn(btn, []);
+                tc.verifyEqual(ax.XLim, natX, 'AbsTol', 1e-12);
+                tc.verifyEqual(ax.YLim, natY, 'AbsTol', 1e-12);
+                ax.XLim = zx;                          % zoomed, then the waveform changes:
+                v0 = app.P.(pname);
+                app.setParam(pname, v0 * 1.5);         % the new natural window is shown
+                tc.verifyNotEqual(ax.XLim, zx);
+                app.setParam(pname, v0);
+            end
+        end
+
         function sliderUpdateTiming(tc)
             app = tc.App;
             d = app.getCache().der;
@@ -144,6 +229,13 @@ classdef AppSmokeTest < matlab.unittest.TestCase
             ms = app.timeLagUpdates(lags);
             fprintf('[UI] slider update (hidden figure): %.1f ms per update (%.0f updates/s)\n', ms, 1e3/ms);
             tc.verifyLessThan(ms, 1000/30 * 3);   % loose here; milestone 3 benchmarks visible
+        end
+    end
+
+    methods (Static, Access = private)
+        function release(sl, v)
+            sl.Value = v;
+            sl.ValueChangedFcn(sl, []);
         end
     end
 end

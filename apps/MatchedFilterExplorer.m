@@ -492,22 +492,23 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             app.setLegend(H.ax3, lh, 'a3');
 
             % ---- plot 4: instantaneous frequency and spectrum of the transmitted pulse
-            MatchedFilterExplorer.sset(H.ax4a, 'XLim', [0, der.T_s*1e6]);
+            D.natX4a = [0, der.T_s*1e6];
             if strcmp(P.modulation, 'PhaseCode')
                 MatchedFilterExplorer.sset(H.finst, 'XData', wf.t_s*1e6, 'YData', wf.phase_deg);
-                MatchedFilterExplorer.sset(H.ax4a, 'YLim', [-200 200]);
+                D.natY4a = [-200 200];
                 H.ax4a.Title.String = 'Chip phase \phi(t)';  H.ax4a.YLabel.String = 'deg';
             else
                 MatchedFilterExplorer.sset(H.finst, 'XData', wf.t_s*1e6, 'YData', wf.finst_hz/1e6);
-                MatchedFilterExplorer.sset(H.ax4a, 'YLim', [-0.6, 0.6] * P.bw_hz / 1e6);
+                D.natY4a = [-0.6, 0.6] * P.bw_hz / 1e6;
                 H.ax4a.Title.String = 'Instantaneous frequency f(t)';  H.ax4a.YLabel.String = 'MHz';
             end
+            app.keepOrSetLimits(H.ax4a, D.natX4a, D.natY4a, app.D, 'natX4a', 'natY4a');
             nfft = 2^nextpow2(8*NT);
             S = fftshift(abs(fft(wf.s_tx, nfft)));
             fr = ((0:nfft-1).' - nfft/2) / nfft * der.fs_hz;
             MatchedFilterExplorer.sset(H.spec, 'XData', fr/1e6, 'YData', 20*log10(S/max(S) + 1e-12));
-            MatchedFilterExplorer.sset(H.ax4b, 'XLim', [-1, 1] * P.bw_hz / 1e6);
-            MatchedFilterExplorer.sset(H.ax4b, 'YLim', [-50 3]);
+            D.natX4b = [-1, 1] * P.bw_hz / 1e6;  D.natY4b = [-50 3];
+            app.keepOrSetLimits(H.ax4b, D.natX4b, D.natY4b, app.D, 'natX4b', 'natY4b');
 
             % ---- readouts
             c = app.cLight;  u = app.distU();  um = u.m;  ul = u.lbl;
@@ -590,6 +591,8 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             if isPc, Teff = der.T_s; else, Teff = P.pw_s; end   % phase code: T = N/B
             MatchedFilterExplorer.sset(C.pw, 'Value', Teff * 1e6);
             MatchedFilterExplorer.sset(C.pw, 'Enable', matlab.lang.OnOffSwitchState(~isPc));
+            MatchedFilterExplorer.sset(C.pwSl, 'Value', min(max(Teff * 1e6, C.pwSl.Limits(1)), C.pwSl.Limits(2)));
+            MatchedFilterExplorer.sset(C.pwSl, 'Enable', matlab.lang.OnOffSwitchState(~isPc));
             prf = P.duty / Teff;                         % nominal PRF (before sample snapping)
             MatchedFilterExplorer.sset(C.prf, 'Value', min(max(prf, C.prf.Limits(1)), C.prf.Limits(2)));
             MatchedFilterExplorer.sset(C.prfSl, 'Value', min(max(prf, C.prfSl.Limits(1)), C.prfSl.Limits(2)));
@@ -623,12 +626,20 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             MatchedFilterExplorer.sset(C.fcRatio, 'Enable', matlab.lang.OnOffSwitchState(P.passband));
             MatchedFilterExplorer.sset(C.speed, 'Value', P.playRate * der.PRI_s * 1e6);
             MatchedFilterExplorer.sset(C.duty, 'Value', P.duty);
+            MatchedFilterExplorer.sset(C.dutySl, 'Value', min(max(P.duty, C.dutySl.Limits(1)), C.dutySl.Limits(2)));
             if ~ismember(P.osf, C.osf.ItemsData)
                 C.osf.Items{end+1} = num2str(P.osf);
                 C.osf.ItemsData(end+1) = P.osf;
             end
             MatchedFilterExplorer.sset(C.osf, 'Value', P.osf);
             MatchedFilterExplorer.sset(C.fd, 'Value', P.fd_hz);
+            fdLim = [-1 1] * P.bw_hz / 2;                % validateParams: |fd| <= B/2
+            if ~isequal(C.fdSl.Limits, fdLim)
+                C.fdSl.Limits = fdLim;
+                C.fdSl.MajorTicks = [fdLim(1) 0 fdLim(2)];
+                C.fdSl.MajorTickLabels = arrayfun(@(v) sprintf('%.0f', v), C.fdSl.MajorTicks, 'UniformOutput', false);
+            end
+            MatchedFilterExplorer.sset(C.fdSl, 'Value', min(max(P.fd_hz, fdLim(1)), fdLim(2)));
             MatchedFilterExplorer.sset(C.mfWindow, 'Value', P.mfWindow);
             MatchedFilterExplorer.sset(C.windowPlacement, 'Value', P.windowPlacement);
             MatchedFilterExplorer.sset(C.eclipseOn, 'Value', P.eclipseOn);
@@ -772,6 +783,8 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             D = app.D;  H = app.H;
             H.ax1.XLim = D.natX1;
             H.ax3.XLim = D.natX3;  H.ax3.YLim = D.natY3;
+            H.ax4a.XLim = D.natX4a;  H.ax4a.YLim = D.natY4a;
+            H.ax4b.XLim = D.natX4b;  H.ax4b.YLim = D.natY4b;
         end
 
         function onFigureResize(app)
@@ -889,16 +902,24 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             C.modulation = uidropdown(L, 'Items', {'Rectangular', 'LFM', 'NLFM (tangent)', 'Phase code'}, ...
                 'ItemsData', {'Rect', 'LFM', 'NLFM', 'PhaseCode'}, 'ValueChangedFcn', @(s,~) app.onCtl('modulation', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Modulation', C.modulation);
-            C.duty = uieditfield(L, 'numeric', 'Limits', [0.01 0.5], 'ValueDisplayFormat', '%.3f', ...
-                'ValueChangedFcn', @(s,~) app.onDuty(s.Value), ...
-                'Tooltip', 'd = T/PRI = T*PRF. Changing d keeps the PRF and changes T.');
-            r = MatchedFilterExplorer.row(L, r, 'Duty factor d', C.duty);
-            C.pw = uieditfield(L, 'numeric', 'Limits', [1 2000], 'ValueDisplayFormat', '%.2f', ...
-                'ValueChangedFcn', @(s,~) app.onPw(s.Value), ...
-                'Tooltip', 'Changing T keeps d and changes the PRF (PRF = d/T).');
-            r = MatchedFilterExplorer.row(L, r, 'Pulse width T (µs)', C.pw);
+            [C.dutySl, C.duty, gS] = MatchedFilterExplorer.sliderPair(L, [0.01 0.5], '%.3f', [0.01 0.5], ...
+                @(v) app.onDuty(v));
+            C.dutySl.Tag = 'dutySlider';
+            C.dutySl.Tooltip = 'd = T/PRI = T*PRF. Changing d keeps the PRF and changes T.';
+            C.duty.Tooltip = C.dutySl.Tooltip;
+            tall(end+1) = r + 1;
+            r = MatchedFilterExplorer.row3(L, r, 'Duty factor d', gS);
+            [C.pwSl, C.pw, gS] = MatchedFilterExplorer.sliderPair(L, [1 1000], '%.0f', [1 2000], ...
+                @(v) app.onPw(v));
+            C.pw.ValueDisplayFormat = '%.2f';
+            C.pwSl.Tag = 'pwSlider';
+            C.pwSl.Tooltip = 'Changing T keeps d and changes the PRF (PRF = d/T). Box accepts up to 2000 µs.';
+            C.pw.Tooltip = C.pwSl.Tooltip;
+            tall(end+1) = r + 1;
+            r = MatchedFilterExplorer.row3(L, r, 'Pulse width T (µs)', gS);
             [C.prfSl, C.prf, gS] = MatchedFilterExplorer.sliderPair(L, [200 3000], '%.0f', [20 50000], ...
                 @(v) app.onPrf(v));
+            C.prfSl.Tag = 'prfSlider';
             C.prfSl.Tooltip = 'Drag to change the PRF; T = d/PRF follows. GetParams looks span 580-820 Hz.';
             tall(end+1) = r + 1;
             r = MatchedFilterExplorer.row3(L, r, 'PRF (Hz)', gS);
@@ -931,9 +952,13 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             C.osf = uidropdown(L, 'Items', {'2 (as processed)', '4', '8', '16', '32'}, ...
                 'ItemsData', [2 4 8 16 32], 'ValueChangedFcn', @(s,~) app.onCtl('osf', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Oversampling fs/B', C.osf);
-            C.fd = uieditfield(L, 'numeric', 'ValueDisplayFormat', '%.0f', ...
-                'ValueChangedFcn', @(s,~) app.onCtl('fd_hz', s.Value));
-            r = MatchedFilterExplorer.row(L, r, 'Doppler, all tgts (Hz)', C.fd);
+            % Doppler slider limits follow +-B/2 (the model's limit); set in syncControls.
+            [C.fdSl, C.fd, gS] = MatchedFilterExplorer.sliderPair(L, [-2.5e5 2.5e5], '%.0f', [-Inf Inf], ...
+                @(v) app.onCtl('fd_hz', v));
+            C.fdSl.Tag = 'fdSlider';
+            C.fdSl.Tooltip = 'Doppler shift added to every target; slider spans -B/2 to +B/2';
+            tall(end+1) = r + 1;
+            r = MatchedFilterExplorer.row3(L, r, 'Doppler, all tgts (Hz)', gS);
 
             r = MatchedFilterExplorer.head(L, r, 'Filter');
             C.mfWindow = uidropdown(L, 'Items', {'none','Hamming','Hann','Blackman','Kaiser','Tukey','Taylor','Chebyshev'}, ...
@@ -1033,7 +1058,8 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             tl2 = tiledlayout(tabP, 1, 1, 'Padding', 'compact');
             H.ax2 = MatchedFilterExplorer.styleAxes(nexttile(tl2));
             % Mouse-wheel zoom and drag-pan. Plots 1-2 share the delay-line axis and zoom in x only
-            % (the lanes stay put); the output zooms in x and y. "Reset zoom" restores the view.
+            % (the lanes stay put); the output, f(t) and spectrum plots zoom in x and y.
+            % "Reset zoom" restores the view of every plot.
             for ax = [H.ax1 H.ax2]
                 enableDefaultInteractivity(ax);
                 ax.Interactions = [zoomInteraction('Dimensions', 'x'), panInteraction('Dimensions', 'x')];
@@ -1164,6 +1190,12 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             H.spec = plot(H.ax4b, NaN, NaN, '-', 'Color', [0.4 0.2 0.6]);
             H.ax4b.Title.String = 'Spectrum of the transmitted pulse |S(f)|';
             H.ax4b.XLabel.String = 'f (MHz)';  H.ax4b.YLabel.String = 'dB';
+            % same mouse-wheel zoom (x and y) and drag-pan as the output plot
+            H.ax4a.Tag = 'finstAxes';  H.ax4b.Tag = 'specAxes';
+            for ax = [H.ax4a H.ax4b]
+                enableDefaultInteractivity(ax);
+                ax.Interactions = [zoomInteraction, panInteraction];
+            end
             app.C = C;
             app.H = H;
         end
