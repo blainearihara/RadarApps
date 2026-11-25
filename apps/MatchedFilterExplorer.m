@@ -25,6 +25,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
     end
 
     properties (Constant, Access = private)
+        colMeas  = [0.95 0.50 0.00]   % measured (output-peak) line and labels
         cLight   = 299792458
         colFilt  = [0.85 0.33 0.10]
         colSig   = [0.00 0.45 0.74]
@@ -464,24 +465,39 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 H.tgt3.DisplayName = 'true echo delay t_k = 2R_k/c';
                 H.meas3.DisplayName = 'measured delay (output peak)';
             end
-            if numel(H.tgtTxt) ~= numel(tg) || ~all(isgraphics(H.tgtTxt))
-                delete(H.tgtTxt(isgraphics(H.tgtTxt)));
-                H.tgtTxt = gobjects(1, numel(tg));
+            % Labels: red = true range (at the red line), orange = measured range (at the orange
+            % line). Each sits on the outer side of its own line, so they never overlap: when the
+            % peak is earlier than the true delay (shift <= 0) the orange label goes left and the
+            % red one right; when the lines cross (shift > 0) the two swap sides.
+            if numel(H.tgtTxt) ~= numel(tg) || ~all(isgraphics(H.tgtTxt)) || ~all(isgraphics(H.measTxt))
+                delete(H.tgtTxt(isgraphics(H.tgtTxt)));  delete(H.measTxt(isgraphics(H.measTxt)));
+                H.tgtTxt = gobjects(1, numel(tg));  H.measTxt = gobjects(1, numel(tg));
                 for k = 1:numel(tg)
                     H.tgtTxt(k) = text(H.ax3, 0, 0, '', 'Color', [0.8 0 0], 'VerticalAlignment', 'top', ...
-                        'FontSize', 10, 'Clipping', 'on');
+                        'FontSize', 10, 'Clipping', 'on', 'Tag', sprintf('trueLabel%d', k));
+                    H.measTxt(k) = text(H.ax3, 0, 0, '', 'Color', app.colMeas, 'VerticalAlignment', 'top', ...
+                        'FontSize', 10, 'Clipping', 'on', 'Tag', sprintf('measLabel%d', k));
                 end
             end
             u = app.distU();
             for k = 1:numel(tg)
-                lbl = sprintf(' T%d (%.1f %s)', k, app.cLight*tg(k).delayWrapped_s/2/u.m, u.lbl);
-                if tg(k).wrapped, lbl = [lbl ' (wrapped)']; end
-                if abs(tg(k).peakShift_s) > 0.25 * dt        % peak visibly off the true range
-                    dR = app.cLight * tg(k).peakShift_s / 2;
-                    lbl = sprintf(['%s, peak %+' u.sfmt(2:end) ' %s'], lbl, dR / u.sm, u.slbl);
-                end
                 yk = yl(2) - mod(k-1, 3) * 0.09 * diff(yl);     % stagger so close labels don't overlap
-                MatchedFilterExplorer.sset(H.tgtTxt(k), 'Position', [tx(k), yk, 0], 'String', lbl);
+                lbl = sprintf('T%d (%.2f %s)', k, app.cLight*tg(k).delayWrapped_s/2/u.m, u.lbl);
+                if tg(k).wrapped, lbl = [lbl ' (wrapped)']; end
+                sh = tg(k).peakShift_s;
+                measLeft = ~(sh > 0);                         % NaN (eclipsed) counts as left
+                [trueAl, measAl] = deal('left', 'right');
+                if ~measLeft, [trueAl, measAl] = deal('right', 'left'); end
+                MatchedFilterExplorer.sset(H.tgtTxt(k), 'Position', [tx(k), yk, 0], ...
+                    'String', MatchedFilterExplorer.pad(lbl, trueAl), 'HorizontalAlignment', trueAl);
+                if isnan(sh)
+                    MatchedFilterExplorer.sset(H.measTxt(k), 'String', '', 'Visible', 'off');
+                else
+                    mlbl = sprintf('T%d (%.2f %s)', k, app.cLight*tg(k).peakDelay_s/2/u.m, u.lbl);
+                    MatchedFilterExplorer.sset(H.measTxt(k), 'Position', [app.xOut(tg(k).peakDelay_s), yk, 0], ...
+                        'String', MatchedFilterExplorer.pad(mlbl, measAl), 'HorizontalAlignment', measAl, ...
+                        'Visible', 'on');
+                end
             end
             % blanked delays (eclipse): [0, T+t_rec), and echoes that run past the PRI end
             if P.eclipseOn && isRange
@@ -1167,11 +1183,11 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'DisplayName', 'echo starts arriving (t_k)');
             H.tgt3 = plot(ax, NaN, NaN, '--', 'Color', [0.8 0 0], 'DisplayName', 'true echo delay t_k = 2R_k/c', ...
                 'Tag', 'trueDelayLine');
-            H.meas3 = plot(ax, NaN, NaN, '-.', 'Color', [0.95 0.5 0], 'LineWidth', 1.6, ...
+            H.meas3 = plot(ax, NaN, NaN, '-.', 'Color', app.colMeas, ...
                 'DisplayName', 'measured delay (output peak)', 'Tag', 'measPeakLine');
             H.cursor3 = xline(ax, 0, '-', 'Color', [0 0 0], 'LineWidth', 1, 'DisplayName', 'now (slider time)');
             xline(ax, 0, ':', 'Color', [0.4 0.4 0.4], 'HandleVisibility', 'off');
-            H.tgtTxt = gobjects(0);
+            H.tgtTxt = gobjects(0);  H.measTxt = gobjects(0);
             legend(ax, [H.ecl3 H.ghost H.outPrev H.outCur H.tgt3 H.meas3 H.cursor3], 'Location', 'eastoutside');
 
             % slider row
@@ -1259,6 +1275,11 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 case 'Im',  v = imag(z);
                 case 'abs', v = abs(z);
             end
+        end
+
+        function t = pad(t, al)
+            % A space between a label and its line, on the line's side.
+            if strcmp(al, 'left'), t = [' ' t]; else, t = [t ' ']; end
         end
 
         function sset(h, varargin)

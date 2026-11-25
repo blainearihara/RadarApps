@@ -97,8 +97,9 @@ instantaneous frequency and the spectrum. The Targets / Readout tabs span the fu
 3. (tab, default) Output built up to the current time (erases when moving back), full-output ghost, a red dashed
    line at each target's true delay 2R_k/c (true range) and an orange dash-dot line where its output
    actually peaks (measured range), receiver-blanked times shaded. Without Doppler the two lines
-   coincide; with Doppler the measured line moves off the true one (range-Doppler coupling) and the
-   target label gives the offset. Levels are relative to the
+   coincide; with Doppler the measured line moves off the true one (range-Doppler coupling). Each line is
+   labelled with its range in its own colour, on opposite sides; the labels swap sides when the
+   lines cross, so they never overlap. Levels are relative to the
    peak of a full 0 dB target. The **Linear | dB** switch above the plot sets the scale (dB plots
    20log10|y|, so choosing it switches Re/Im to |y|; unavailable in the passband view).
 4. (tab) Instantaneous frequency f(t) of the transmitted pulse (chip phase for phase codes).

@@ -257,6 +257,20 @@ classdef AppSmokeTest < matlab.unittest.TestCase
             th = -fd * d.T_s / app.P.bw_hz;            % up-chirp: +fd -> peak earlier
             tc.verifyEqual(trueL.XData(1), tg(1).delayWrapped_s * 1e6, 'AbsTol', 1e-9);   % true stays
             tc.verifyEqual(measL.XData(1) - trueL.XData(1), th * 1e6, 'AbsTol', 0.5 * d.dt_s * 1e6);
+            tc.verifyEqual(measL.LineWidth, trueL.LineWidth);   % same thin line
+            % labels: red = true range only, orange = measured range, on opposite sides; with
+            % the peak earlier (shift < 0) orange is left of its line, red right of its line
+            tL = findall(fig, 'Tag', 'trueLabel1');  mL = findall(fig, 'Tag', 'measLabel1');
+            c = 299792458;
+            tc.verifyEqual(strtrim(tL.String), sprintf('T1 (%.2f km)', c*tg(1).delayWrapped_s/2e3));
+            tg = app.getCache().sim.scene.tgt;
+            tc.verifyEqual(strtrim(mL.String), sprintf('T1 (%.2f km)', c*tg(1).peakDelay_s/2e3));
+            tc.verifyEqual({mL.HorizontalAlignment, tL.HorizontalAlignment}, {'right', 'left'});
+            tc.verifyEqual(mL.Position(1), measL.XData(1), 'AbsTol', 1e-9);
+            app.setParam('fd_hz', -fd);                % lines cross: labels swap sides
+            tc.verifyGreaterThan(measL.XData(1), trueL.XData(1));
+            tc.verifyEqual({mL.HorizontalAlignment, tL.HorizontalAlignment}, {'left', 'right'});
+            app.setParam('fd_hz', fd);
             rd = findall(fig, 'Type', 'uitable');
             rd = rd(arrayfun(@(t) isequal(t.ColumnName, {'Quantity'; 'Value'}) || ...
                 isequal(t.ColumnName, {'Quantity', 'Value'}), rd));
