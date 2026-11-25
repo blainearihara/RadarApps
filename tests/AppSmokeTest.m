@@ -166,14 +166,33 @@ classdef AppSmokeTest < matlab.unittest.TestCase
             prfSl = findall(fig, 'Tag', 'prfSlider');
             tc.verifyEqual(prfSl.Value, d0 / 150e-6, 'RelTol', 1e-9);   % PRF slider follows
 
-            % Doppler: slider spans +-B/2 and tracks a bandwidth change
+            % Doppler (kHz): slider spans +-B/2 and tracks a bandwidth change
             B = app.P.bw_hz;
-            tc.verifyEqual(fdSl.Limits, [-B/2 B/2]);
-            drag(fdSl, 1000);  release(fdSl, -2000);
+            tc.verifyEqual(fdSl.Limits, [-B/2 B/2] / 1e3);
+            tc.verifyEqual(fdSl.MajorTickLabels{end}, sprintf('%g', B/2/1e3));
+            drag(fdSl, 1);  release(fdSl, -2);
             tc.verifyEqual(app.P.fd_hz, -2000);
             app.setParam('bw_hz', 2*B);
-            tc.verifyEqual(fdSl.Limits, [-B B]);
-            tc.verifyEqual(fdSl.Value, -2000);
+            tc.verifyEqual(fdSl.Limits, [-B B] / 1e3);
+            tc.verifyEqual(fdSl.Value, -2);
+
+            % bandwidth (MHz): live drag; narrowing B pulls the Doppler inside +-B/2
+            bwSl = findall(fig, 'Tag', 'bwSlider');
+            drag(bwSl, 1.0);  release(bwSl, 1.5);
+            tc.verifyEqual(app.P.bw_hz, 1.5e6, 'RelTol', 1e-12);
+            app.setParam('fd_hz', 300e3);
+            release(bwSl, 0.4);                        % B/2 = 200 kHz < 300 kHz
+            tc.verifyEqual(app.P.bw_hz, 0.4e6, 'RelTol', 1e-12);
+            tc.verifyEqual(app.P.fd_hz, 200e3, 'RelTol', 1e-12);
+            tc.verifyEqual(fdSl.Value, 200, 'RelTol', 1e-12);
+            app.setParams(struct('fd_hz', 0, 'bw_hz', B));
+
+            % input SNR (dB)
+            snrSl = findall(fig, 'Tag', 'snrSlider');
+            drag(snrSl, -5);  release(snrSl, 12);
+            tc.verifyEqual(app.P.snr_db, 12);
+            app.setParam('snr_db', -20);
+            tc.verifyEqual(snrSl.Value, -20);
 
             % the box path still works and moves the slider
             app.setParam('duty', 0.3);
@@ -219,6 +238,34 @@ classdef AppSmokeTest < matlab.unittest.TestCase
                 tc.verifyNotEqual(ax.XLim, zx);
                 app.setParam(pname, v0);
             end
+        end
+
+        function dopplerTrueAndMeasuredLines(tc)
+            % Output plot: red dashed line at the true delay, orange line at the output peak.
+            % They coincide without Doppler and split with it (LFM shift -fd T/B).
+            app = tc.App;
+            fig = app.Figure;
+            app.setParams(struct('modulation', 'LFM', 'chirpDir', 'up', 'fd_hz', 0, 'axisUnit', 'time'));
+            trueL = findall(fig, 'Tag', 'trueDelayLine');
+            measL = findall(fig, 'Tag', 'measPeakLine');
+            tg = app.getCache().sim.scene.tgt;
+            tc.verifyEqual(trueL.XData(1), tg(1).delayWrapped_s * 1e6, 'AbsTol', 1e-9);
+            tc.verifyEqual(measL.XData(1), trueL.XData(1), 'AbsTol', 1e-3);
+            fd = 20e3;
+            app.setParam('fd_hz', fd);
+            d = app.getCache().der;
+            th = -fd * d.T_s / app.P.bw_hz;            % up-chirp: +fd -> peak earlier
+            tc.verifyEqual(trueL.XData(1), tg(1).delayWrapped_s * 1e6, 'AbsTol', 1e-9);   % true stays
+            tc.verifyEqual(measL.XData(1) - trueL.XData(1), th * 1e6, 'AbsTol', 0.5 * d.dt_s * 1e6);
+            rd = findall(fig, 'Type', 'uitable');
+            rd = rd(arrayfun(@(t) isequal(t.ColumnName, {'Quantity'; 'Value'}) || ...
+                isequal(t.ColumnName, {'Quantity', 'Value'}), rd));
+            tc.verifyTrue(any(strcmp(rd.Data(:, 1), 'Doppler peak shift, T1 (measured)')));
+            app.setParam('modulation', 'NLFM');        % NLFM: measured line still follows the peak
+            y = abs(app.getCache().sim.yClean);  tg = app.getCache().sim.scene.tgt;
+            [~, i] = max(y);  dt2 = app.getCache().der.dt_s;
+            tc.verifyEqual(measL.XData(1), (i - 1) * dt2 * 1e6, 'AbsTol', dt2 * 1e6);
+            tc.verifyEqual(measL.XData(1), tg(1).peakDelay_s * 1e6, 'AbsTol', 1e-9);
         end
 
         function sliderUpdateTiming(tc)

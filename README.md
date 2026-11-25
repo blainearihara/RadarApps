@@ -94,8 +94,11 @@ instantaneous frequency and the spectrum. The Targets / Readout tabs span the fu
    (lower lane). No numeric axis: left of the filter = not yet received, inside = in the delay
    line, right = already passed through. Eclipse shading moves with the signal.
 2. (tab) Product of filter taps and delay-line contents, shaded; its area is the output now (title).
-3. (tab, default) Output built up to the current time (erases when moving back), full-output ghost, dotted
-   echo-arrival and dashed peak markers, receiver-blanked times shaded. Levels are relative to the
+3. (tab, default) Output built up to the current time (erases when moving back), full-output ghost, a red dashed
+   line at each target's true delay 2R_k/c (true range) and an orange dash-dot line where its output
+   actually peaks (measured range), receiver-blanked times shaded. Without Doppler the two lines
+   coincide; with Doppler the measured line moves off the true one (range-Doppler coupling) and the
+   target label gives the offset. Levels are relative to the
    peak of a full 0 dB target. The **Linear | dB** switch above the plot sets the scale (dB plots
    20log10|y|, so choosing it switches Re/Im to |y|; unavailable in the passband view).
 4. (tab) Instantaneous frequency f(t) of the transmitted pulse (chip phase for phase codes).
@@ -114,15 +117,15 @@ sliders and boxes; the NLFM preset list sets both.
 | Duty factor d | Slider + box. d = T/PRI. Changing d keeps the PRF and changes T (phase codes: T fixed, PRF changes) |
 | Pulse width T | Slider (1-1000 µs) + box (up to 2000 µs). Pulse length. Keeps d, so the PRF follows (disabled for phase codes: T = N/B) |
 | PRF slider / box | Pulse repetition frequency; keeps d, so T = d/PRF. GetParams looks are 580-820 Hz |
-| Bandwidth B | Swept bandwidth (chips of width 1/B for phase codes). Sets fs = osf*B |
+| Bandwidth B | Slider (0.05-5 MHz) + box (0.01-50 MHz). Swept bandwidth (chips of width 1/B for phase codes). Sets fs = osf*B. Lowering B pulls the global Doppler in to +-B/2 if needed |
 | Chirp direction | Up or down sweep (LFM/NLFM) |
 | Phase code, code length | Barker 2-13 chips, or Frank M^2 chips (M = 2..8) |
 | NLFM preset, a, g | Tangent-NLFM mix a (0 = LFM) and steepness g; presets give -22 to -45 dB PSLR |
 | Oversampling fs/B | Samples per 1/B. "2 (as processed)" matches GetParams; 8 is the display default |
-| Doppler, all tgts | Slider (spans -B/2 to +B/2) + box. Doppler added to every target (Hz); per-target Doppler is in the table |
+| Doppler, all tgts | Slider (spans -B/2 to +B/2) + box, in kHz. Doppler added to every target; per-target Doppler (Hz) is in the table |
 | Window, applied to | Amplitude taper on the receive filter only (mismatched, SNR loss) or on the transmit pulse |
 | Eclipsing, t_rec | Receiver off during transmit [0, T + t_rec) of every PRI |
-| Noise, input SNR, new realization | Complex white noise; SNR per sample of a 0 dB target; reseed |
+| Noise, input SNR, new realization | Complex white noise; SNR per sample of a 0 dB target (slider + box, -30 to 40 dB); reseed |
 | View | Fixed filter (delay line, echo time-reversed) or correlation form (reference fixed, no reversal) |
 | Signal component | Re or Im of the complex signal in plots 1-2 |
 | Output component, dB | |y|, Re{y} or Im{y}; dB only for |y| (same as the Linear / dB switch on the output tab) |
@@ -140,9 +143,11 @@ sliders and boxes; the NLFM preset list sets both.
 ## Readouts
 BT, compression gain 10log10(BT), theoretical resolution c/(2B), measured -3 dB width, PSLR / ISLR,
 window SNR loss, matched-filter SNR gain 10log10(T fs) = 10log10(BT) + 10log10(fs/B), PRI/PRF/duty,
-unambiguous range c*PRI/2, sampling, blind ranges, and the LFM Doppler peak shift -f_d T/B (sign
+unambiguous range c*PRI/2, sampling, blind ranges, the measured Doppler peak shift of target 1 (any waveform: where the noise-free
+output of that echo actually peaks, minus its true delay) and, for LFM, the theory -f_d T/B (sign
 included). Per target: input SNR, predicted output SNR (input + gain + window, eclipse and Doppler
-losses), measured output SNR from the current noise realization, and eclipsing loss.
+losses), measured output SNR from the current noise realization, eclipsing loss, and the measured
+peak shift.
 
 Note on SNR: input SNR is per sample, with noise in the sampled bandwidth fs (spec definition).
 The matched-filter gain is then 10log10(T*fs), i.e. 10log10(BT) plus 10log10(fs/B) because the
@@ -189,8 +194,8 @@ noise bandwidth fs is osf times the signal band. At osf = 1 the gain is exactly 
    eclipsing loss; the output is lower by exactly the lost energy.
 7. **Range ambiguity.** Preset "Range-ambiguous target": a target at 1.25 PRI shows up at 0.25 PRI.
    Lower the PRF until it lands where it belongs.
-8. **Range-Doppler coupling.** LFM, set Doppler to +20 kHz: the peak moves earlier by f_d T/B (7.3 us
-   here) and drops by 20log10(1 - f_d/B). Flip the chirp direction: the shift reverses. Try a phase
+8. **Range-Doppler coupling.** LFM, set Doppler to +20 kHz: the peak (orange measured line) moves
+   earlier than the true range (red dashed line) by f_d T/B (7.3 us here) and drops by 20log10(1 - f_d/B). Flip the chirp direction: the shift reverses. Try a phase
    code: no shift, but the peak collapses much faster with Doppler.
 9. **Phase codes.** Barker-13: sidelobes exactly 1/13 (-22.3 dB) and compression gain 10log10(13).
    Step through the chips with the slider and see the +/- products sum to 1/13. Frank codes: larger

@@ -440,22 +440,29 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             if isRange
                 H.ax3.XLabel.String = sprintf('Range R = c t/2 (%s)   (grey dashed: previous PRI)', app.distU().lbl);
             else
-                H.ax3.XLabel.String = 'Time since transmit start t (\mus): peak at echo arrival t_k = 2R_k/c   (grey dashed: previous PRI)';
+                H.ax3.XLabel.String = 'Time since transmit start t (\mus)   (grey dashed: previous PRI)';
             end
             if fixed, eq = sim.mf.eqFixed; else, eq = sim.mf.eqCorr; end
             H.ax3.Title.String = ['Matched-filter output    ' eq];
             % target markers (one NaN-separated line) and labels
             tg = sim.scene.tgt;
-            tx = arrayfun(@(t) app.xOut(t.delayWrapped_s), tg);   % output peak positions
-            X = reshape([tx; tx; nan(size(tx))], [], 1);
-            Y = reshape(repmat([yl(1); yl(2); NaN], 1, numel(tx)), [], 1);
+            tx = arrayfun(@(t) app.xOut(t.delayWrapped_s), tg);   % true delays / ranges
+            vline = @(x) deal(reshape([x; x; nan(size(x))], [], 1), ...
+                reshape(repmat([yl(1); yl(2); NaN], 1, numel(x)), [], 1));
+            [X, Y] = vline(tx);
             MatchedFilterExplorer.sset(H.tgt3, 'XData', X, 'YData', Y);
-            % the peak and the echo arrival coincide (latency removed): one marker per target
+            % measured: where the output actually peaks. Without Doppler this is the true delay
+            % (filter latency removed); with Doppler, range-Doppler coupling moves it.
+            pk = arrayfun(@(t) t.peakDelay_s, tg);  pk = pk(~isnan(pk));
+            [X, Y] = vline(app.xOut(pk));
+            MatchedFilterExplorer.sset(H.meas3, 'XData', X, 'YData', Y);
             MatchedFilterExplorer.sset(H.arr3, 'XData', NaN, 'YData', NaN, 'Visible', 'off');
             if isRange
-                H.tgt3.DisplayName = 'target ranges R_k';
+                H.tgt3.DisplayName = 'true range R_k';
+                H.meas3.DisplayName = 'measured range (output peak)';
             else
-                H.tgt3.DisplayName = 'echo arrival t_k = 2R_k/c (peak)';
+                H.tgt3.DisplayName = 'true echo delay t_k = 2R_k/c';
+                H.meas3.DisplayName = 'measured delay (output peak)';
             end
             if numel(H.tgtTxt) ~= numel(tg) || ~all(isgraphics(H.tgtTxt))
                 delete(H.tgtTxt(isgraphics(H.tgtTxt)));
@@ -465,9 +472,14 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                         'FontSize', 10, 'Clipping', 'on');
                 end
             end
+            u = app.distU();
             for k = 1:numel(tg)
-                lbl = sprintf(' T%d (%.1f %s)', k, app.cLight*tg(k).delayWrapped_s/2/app.distU().m, app.distU().lbl);
+                lbl = sprintf(' T%d (%.1f %s)', k, app.cLight*tg(k).delayWrapped_s/2/u.m, u.lbl);
                 if tg(k).wrapped, lbl = [lbl ' (wrapped)']; end
+                if abs(tg(k).peakShift_s) > 0.25 * dt        % peak visibly off the true range
+                    dR = app.cLight * tg(k).peakShift_s / 2;
+                    lbl = sprintf(['%s, peak %+' u.sfmt(2:end) ' %s'], lbl, dR / u.sm, u.slbl);
+                end
                 yk = yl(2) - mod(k-1, 3) * 0.09 * diff(yl);     % stagger so close labels don't overlap
                 MatchedFilterExplorer.sset(H.tgtTxt(k), 'Position', [tx(k), yk, 0], 'String', lbl);
             end
@@ -488,7 +500,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             MatchedFilterExplorer.sset(H.ecl3, 'Faces', F, 'Vertices', V);
             lh = [H.ecl3 H.ghost H.outPrev H.outCur];
             if D.showClean, lh(end+1) = H.cleanRef; end
-            lh = [lh H.tgt3 H.cursor3];
+            lh = [lh H.tgt3 H.meas3 H.cursor3];
             app.setLegend(H.ax3, lh, 'a3');
 
             % ---- plot 4: instantaneous frequency and spectrum of the transmitted pulse
@@ -519,12 +531,25 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             else
                 blind = 'eclipse off';
             end
-            sgn = 1 - 2*strcmp(P.chirpDir, 'down');
-            if strcmp(P.modulation, 'LFM')
-                sh = -sgn * P.fd_hz * der.T_s / P.bw_hz;      % up-chirp: +fd -> peak earlier
-                cpl = sprintf(['%+.3f µs (%+' u.sfmt(2:end) ' %s) at f_d = %g Hz'], sh*1e6, c*sh/2/u.sm, u.slbl, P.fd_hz);
+            shfmt = @(sh) sprintf(['%+.3f µs (%+' u.sfmt(2:end) ' %s)'], sh*1e6, c*sh/2/u.sm, u.slbl);
+            if isempty(tg)
+                meas = 'no targets';
+            elseif isnan(tg(1).peakShift_s)
+                meas = 'T1 fully eclipsed';
             else
-                cpl = 'LFM only';
+                meas = sprintf('%s at f_d = %g Hz', shfmt(tg(1).peakShift_s), tg(1).fd_hz);
+            end
+            sgn = 1 - 2*strcmp(P.chirpDir, 'down');
+            switch P.modulation
+                case 'LFM'
+                    fd1 = P.fd_hz;  if ~isempty(tg), fd1 = tg(1).fd_hz; end
+                    cpl = shfmt(-sgn * fd1 * der.T_s / P.bw_hz);   % up-chirp: +fd -> peak earlier
+                case 'NLFM'
+                    cpl = 'n/a: no single chirp slope (see measured)';
+                case 'Rect'
+                    cpl = 'none in theory; once |f_d|T > ~1 the peak breaks up (see measured)';
+                otherwise
+                    cpl = 'n/a for phase codes (see measured)';
             end
             gain = 10*log10(NT);
             if strcmp(P.modulation, 'Rect')
@@ -546,17 +571,19 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'Unambiguous range cPRI/2',        sprintf('%.2f %s', der.Runamb_m/um, ul)
                 'fs / samples per T / per PRI',    sprintf('%.2f MHz / %d / %d', der.fs_hz/1e6, NT, N)
                 'Blind ranges',                    blind
-                'LFM Doppler peak shift -fdT/B',   cpl};
+                'Doppler peak shift, T1 (measured)', meas
+                'LFM theory -f_d T/B',             cpl};
             dragging = app.DragTarget > 0;      % tables refresh on release, not on every drag step
             if ~dragging, MatchedFilterExplorer.sset(app.C.readout, 'Data', rd); end
             K = numel(tg);  Sn = sim.snr;
-            Tc = cell(K, 6);
+            Tc = cell(K, 7);
             for k = 1:K
                 tk = sprintf('%.2f', tg(k).delayWrapped_s*1e6);
                 if tg(k).wrapped, tk = [tk ' (wrap)']; end
                 if isnan(Sn(k).measOut_db), ms = 'noise off'; else, ms = sprintf('%.1f', Sn(k).measOut_db); end
+                if isnan(tg(k).peakShift_s), ps = 'eclipsed'; else, ps = sprintf('%+.3f', tg(k).peakShift_s*1e6); end
                 Tc(k, :) = {k, tk, sprintf('%.1f', Sn(k).inSNR_db), sprintf('%.1f', Sn(k).predOut_db), ...
-                    ms, sprintf('%.2f', tg(k).eclLoss_db)};
+                    ms, sprintf('%.2f', tg(k).eclLoss_db), ps};
             end
             if ~dragging, MatchedFilterExplorer.sset(app.C.tgtInfo, 'Data', Tc); end
             pt = P.targets;
@@ -597,6 +624,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             MatchedFilterExplorer.sset(C.prf, 'Value', min(max(prf, C.prf.Limits(1)), C.prf.Limits(2)));
             MatchedFilterExplorer.sset(C.prfSl, 'Value', min(max(prf, C.prfSl.Limits(1)), C.prfSl.Limits(2)));
             MatchedFilterExplorer.sset(C.bw, 'Value', P.bw_hz / 1e6);
+            MatchedFilterExplorer.sset(C.bwSl, 'Value', min(max(P.bw_hz / 1e6, C.bwSl.Limits(1)), C.bwSl.Limits(2)));
             MatchedFilterExplorer.sset(C.chirpDir, 'Value', P.chirpDir);
             MatchedFilterExplorer.sset(C.a, 'Value', P.nlfm_a);  MatchedFilterExplorer.sset(C.g, 'Value', P.nlfm_g);
             MatchedFilterExplorer.sset(C.aSl, 'Value', P.nlfm_a);  MatchedFilterExplorer.sset(C.gSl, 'Value', P.nlfm_g);
@@ -632,20 +660,22 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 C.osf.ItemsData(end+1) = P.osf;
             end
             MatchedFilterExplorer.sset(C.osf, 'Value', P.osf);
-            MatchedFilterExplorer.sset(C.fd, 'Value', P.fd_hz);
-            fdLim = [-1 1] * P.bw_hz / 2;                % validateParams: |fd| <= B/2
-            if ~isequal(C.fdSl.Limits, fdLim)
+            MatchedFilterExplorer.sset(C.fd, 'Value', P.fd_hz / 1e3);   % kHz
+            fdLim = [-1 1] * P.bw_hz / 2 / 1e3;          % validateParams: |fd| <= B/2
+            if ~isequal(C.fdSl.Limits, fdLim) || numel(C.fdSl.MajorTicks) ~= 5
                 C.fdSl.Limits = fdLim;
-                C.fdSl.MajorTicks = [fdLim(1) 0 fdLim(2)];
-                C.fdSl.MajorTickLabels = arrayfun(@(v) sprintf('%.0f', v), C.fdSl.MajorTicks, 'UniformOutput', false);
+                C.fdSl.MajorTicks = fdLim(2) * [-1 -0.5 0 0.5 1];
+                C.fdSl.MajorTickLabels = arrayfun(@(v) sprintf('%g', round(v, 4, 'significant')), ...
+                    C.fdSl.MajorTicks, 'UniformOutput', false);
             end
-            MatchedFilterExplorer.sset(C.fdSl, 'Value', min(max(P.fd_hz, fdLim(1)), fdLim(2)));
+            MatchedFilterExplorer.sset(C.fdSl, 'Value', min(max(P.fd_hz / 1e3, fdLim(1)), fdLim(2)));
             MatchedFilterExplorer.sset(C.mfWindow, 'Value', P.mfWindow);
             MatchedFilterExplorer.sset(C.windowPlacement, 'Value', P.windowPlacement);
             MatchedFilterExplorer.sset(C.eclipseOn, 'Value', P.eclipseOn);
             MatchedFilterExplorer.sset(C.trec, 'Value', P.trec_s * 1e6);
             MatchedFilterExplorer.sset(C.noiseOn, 'Value', P.noiseOn);
             MatchedFilterExplorer.sset(C.snr, 'Value', P.snr_db);
+            MatchedFilterExplorer.sset(C.snrSl, 'Value', P.snr_db);
             MatchedFilterExplorer.sset(C.view, 'Value', P.view);
             MatchedFilterExplorer.sset(C.sigRe, 'Value', strcmp(P.sigComp, 'Re'));
             MatchedFilterExplorer.sset(C.sigIm, 'Value', strcmp(P.sigComp, 'Im'));
@@ -680,6 +710,13 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             else
                 app.setParams(struct('pw_s', app.P.duty / prf, 'look', 0));
             end
+        end
+
+        function onBw(app, B_mhz)
+            % Bandwidth: if the global Doppler would fall outside +-B/2, pull it to the edge
+            % (instead of rejecting every step of a drag).
+            b = B_mhz * 1e6;
+            app.setParams(struct('bw_hz', b, 'fd_hz', min(max(app.P.fd_hz, -b/2), b/2)));
         end
 
         function onDuty(app, d)
@@ -923,9 +960,13 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             C.prfSl.Tooltip = 'Drag to change the PRF; T = d/PRF follows. GetParams looks span 580-820 Hz.';
             tall(end+1) = r + 1;
             r = MatchedFilterExplorer.row3(L, r, 'PRF (Hz)', gS);
-            C.bw = uieditfield(L, 'numeric', 'Limits', [0.01 50], 'ValueDisplayFormat', '%.3f', ...
-                'ValueChangedFcn', @(s,~) app.onCtl('bw_hz', s.Value*1e6));
-            r = MatchedFilterExplorer.row(L, r, 'Bandwidth B (MHz)', C.bw);
+            [C.bwSl, C.bw, gS] = MatchedFilterExplorer.sliderPair(L, [0.05 5], '%.2f', [0.01 50], ...
+                @(v) app.onBw(v));
+            C.bw.ValueDisplayFormat = '%.3f';
+            C.bwSl.Tag = 'bwSlider';
+            C.bwSl.Tooltip = 'Sweep bandwidth B (also sets fs = osf*B). Box accepts 0.01-50 MHz.';
+            tall(end+1) = r + 1;
+            r = MatchedFilterExplorer.row3(L, r, 'Bandwidth B (MHz)', gS);
             C.chirpDir = uidropdown(L, 'Items', {'Up', 'Down'}, 'ItemsData', {'up', 'down'}, ...
                 'ValueChangedFcn', @(s,~) app.onCtl('chirpDir', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Chirp direction', C.chirpDir);
@@ -953,12 +994,13 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'ItemsData', [2 4 8 16 32], 'ValueChangedFcn', @(s,~) app.onCtl('osf', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Oversampling fs/B', C.osf);
             % Doppler slider limits follow +-B/2 (the model's limit); set in syncControls.
-            [C.fdSl, C.fd, gS] = MatchedFilterExplorer.sliderPair(L, [-2.5e5 2.5e5], '%.0f', [-Inf Inf], ...
-                @(v) app.onCtl('fd_hz', v));
+            [C.fdSl, C.fd, gS] = MatchedFilterExplorer.sliderPair(L, [-250 250], '%g', [-Inf Inf], ...
+                @(v) app.onCtl('fd_hz', v * 1e3));
+            C.fd.ValueDisplayFormat = '%.3f';
             C.fdSl.Tag = 'fdSlider';
-            C.fdSl.Tooltip = 'Doppler shift added to every target; slider spans -B/2 to +B/2';
+            C.fdSl.Tooltip = 'Doppler shift added to every target (kHz); slider spans -B/2 to +B/2';
             tall(end+1) = r + 1;
-            r = MatchedFilterExplorer.row3(L, r, 'Doppler, all tgts (Hz)', gS);
+            r = MatchedFilterExplorer.row3(L, r, 'Doppler, all tgts (kHz)', gS);
 
             r = MatchedFilterExplorer.head(L, r, 'Filter');
             C.mfWindow = uidropdown(L, 'Items', {'none','Hamming','Hann','Blackman','Kaiser','Tukey','Taylor','Chebyshev'}, ...
@@ -978,9 +1020,13 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             r = MatchedFilterExplorer.row(L, r, 'Recovery t_rec (µs)', C.trec);
             C.noiseOn = uicheckbox(L, 'Text', 'Add noise', 'ValueChangedFcn', @(s,~) app.onCtl('noiseOn', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Noise', C.noiseOn);
-            C.snr = uieditfield(L, 'numeric', 'Limits', [-30 40], 'ValueDisplayFormat', '%.1f', ...
-                'ValueChangedFcn', @(s,~) app.onCtl('snr_db', s.Value));
-            r = MatchedFilterExplorer.row(L, r, 'Input SNR, 0 dB tgt', C.snr);
+            [C.snrSl, C.snr, gS] = MatchedFilterExplorer.sliderPair(L, [-30 40], '%.0f', [-30 40], ...
+                @(v) app.onCtl('snr_db', v));
+            C.snr.ValueDisplayFormat = '%.1f';
+            C.snrSl.Tag = 'snrSlider';
+            C.snrSl.Tooltip = 'Input (pre-compression) SNR per sample of a 0 dB target; needs Add noise on';
+            tall(end+1) = r + 1;
+            r = MatchedFilterExplorer.row3(L, r, 'Input SNR, 0 dB tgt (dB)', gS);
             C.newNoise = uibutton(L, 'Text', 'New noise realization', ...
                 'ButtonPushedFcn', @(~,~) app.onCtl('seed', app.P.seed + 1));
             r = MatchedFilterExplorer.row(L, r, '', C.newNoise);
@@ -1119,11 +1165,14 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'HandleVisibility', 'off');
             H.arr3 = plot(ax, NaN, NaN, ':', 'Color', [0.8 0.4 0.4], 'LineWidth', 1.2, ...
                 'DisplayName', 'echo starts arriving (t_k)');
-            H.tgt3 = plot(ax, NaN, NaN, '--', 'Color', [0.8 0 0], 'DisplayName', 'target delays t_k');
+            H.tgt3 = plot(ax, NaN, NaN, '--', 'Color', [0.8 0 0], 'DisplayName', 'true echo delay t_k = 2R_k/c', ...
+                'Tag', 'trueDelayLine');
+            H.meas3 = plot(ax, NaN, NaN, '-.', 'Color', [0.95 0.5 0], 'LineWidth', 1.6, ...
+                'DisplayName', 'measured delay (output peak)', 'Tag', 'measPeakLine');
             H.cursor3 = xline(ax, 0, '-', 'Color', [0 0 0], 'LineWidth', 1, 'DisplayName', 'now (slider time)');
             xline(ax, 0, ':', 'Color', [0.4 0.4 0.4], 'HandleVisibility', 'off');
             H.tgtTxt = gobjects(0);
-            legend(ax, [H.ecl3 H.ghost H.outPrev H.outCur H.arr3 H.tgt3 H.cursor3], 'Location', 'eastoutside');
+            legend(ax, [H.ecl3 H.ghost H.outPrev H.outCur H.tgt3 H.meas3 H.cursor3], 'Location', 'eastoutside');
 
             % slider row
             % time readout (2 lines) | slider (gets all spare width) | compact buttons
@@ -1176,10 +1225,11 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             C.readout = uitable(RG, 'ColumnName', {'Quantity', 'Value'}, 'RowName', {}, ...
                 'ColumnWidth', {190, 'auto'}, 'FontSize', 11);
             C.tgtInfo = uitable(RG, 'ColumnName', {'#', 't_k mod PRI (µs)', 'SNR in', ...
-                'SNR out pred.', 'SNR out meas.', 'Eclipse'}, 'RowName', {}, 'FontSize', 11, ...
-                'ColumnWidth', {28, 115, 60, 100, 105, 65}, ...
+                'SNR out pred.', 'SNR out meas.', 'Eclipse', 'Peak shift (µs)'}, 'RowName', {}, 'FontSize', 11, ...
+                'ColumnWidth', {28, 115, 60, 100, 105, 65, 105}, ...
                 'Tooltip', ['Input SNR per sample (noise in fs). Output: predicted = input + 10log10(T fs) ' ...
-                '+ window, eclipse and Doppler losses; measured = this noise realization. All in dB.']);
+                '+ window, eclipse and Doppler losses; measured = this noise realization. All in dB. ' ...
+                'Peak shift: measured output peak minus true delay (range-Doppler coupling).']);
             tl4 = tiledlayout(tabF, 1, 1, 'Padding', 'compact');
             H.ax4a = MatchedFilterExplorer.styleAxes(nexttile(tl4));
             H.finst = plot(H.ax4a, NaN, NaN, '-', 'Color', [0.2 0.6 0.2], 'LineWidth', 1.2);

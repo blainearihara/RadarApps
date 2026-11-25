@@ -105,6 +105,33 @@ classdef SnrDopplerCodeTest < matlab.unittest.TestCase
             end
         end
 
+        function t15_measuredPeakShift(tc)
+            % scene.tgt.peakShift_s (where the echo's output peaks, minus the true delay) must
+            % match the peak found in the full output y, for every waveform; zero without
+            % Doppler; and equal -fd T/B for LFM.
+            fprintf('[T15] %-6s %-8s %-16s %-16s %-12s\n', 'mod', 'fd (Hz)', 'peakShift (us)', ...
+                'from y (us)', 'LFM theory');
+            for mdl = {'LFM', 'NLFM', 'Rect'}
+                for f = [0, 20e3, -35e3]
+                    p = core.defaultParams();  p.modulation = mdl{1};  p.fd_hz = f;
+                    o = core.simulate(p);
+                    d = o.der;  t = o.scene.tgt(1);  nk = t.n_k;
+                    win = nk + (-round(d.N_T/2):round(d.N_T/2));
+                    a = abs(o.yClean(mod(win, d.N_PRI) + 1));
+                    [~, j] = max(a);
+                    dl = 0.5*(a(j-1) - a(j+1)) / (a(j-1) - 2*a(j) + a(j+1));
+                    fromY = (win(j) + dl - nk) * d.dt_s;
+                    th = -f * d.T_s / p.bw_hz;
+                    fprintf('[T15] %-6s %-8.0f %-16.4f %-16.4f %-12.4f\n', mdl{1}, f, ...
+                        t.peakShift_s*1e6, fromY*1e6, th*1e6);
+                    tc.verifyEqual(t.peakShift_s, fromY, 'AbsTol', 1e-3 * d.dt_s);
+                    tc.verifyEqual(t.peakDelay_s, t.delayWrapped_s + t.peakShift_s, 'AbsTol', 1e-15);
+                    if f == 0, tc.verifyLessThan(abs(t.peakShift_s), 1e-3 * d.dt_s); end
+                    if strcmp(mdl{1}, 'LFM'), tc.verifyLessThan(abs(t.peakShift_s - th), 0.5 * d.dt_s); end
+                end
+            end
+        end
+
         function t12_phaseCodes(tc)
             for N = [2 3 4 5 7 11 13]
                 p = core.defaultParams();  p.modulation = 'PhaseCode';  p.code = 'Barker';  p.codeLen = N;
