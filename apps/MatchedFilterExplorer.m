@@ -72,12 +72,12 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
         end
 
         function showPlot(app, which)
-            % which = 'output' | 'product' | 'finst' | 'spectrum': select that tab in the lower plot panel.
+            % which = 'output' | 'product' | 'finst' | 'spectrum': select that tab in the lower plot
+            % panel ('finst' and 'spectrum' share one tab).
             switch lower(which)
-                case 'product',  app.C.plotTabs.SelectedTab = app.C.tabProd;
-                case 'finst',    app.C.plotTabs.SelectedTab = app.C.tabFinst;
-                case 'spectrum', app.C.plotTabs.SelectedTab = app.C.tabSpec;
-                otherwise,       app.C.plotTabs.SelectedTab = app.C.tabOut;
+                case 'product',              app.C.plotTabs.SelectedTab = app.C.tabProd;
+                case {'finst', 'spectrum'},  app.C.plotTabs.SelectedTab = app.C.tabFreq;
+                otherwise,                   app.C.plotTabs.SelectedTab = app.C.tabOut;
             end
         end
 
@@ -677,7 +677,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             end
             MatchedFilterExplorer.sset(C.osf, 'Value', P.osf);
             MatchedFilterExplorer.sset(C.fd, 'Value', P.fd_hz / 1e3);   % kHz
-            fdLim = [-1 1] * P.bw_hz / 2 / 1e3;          % validateParams: |fd| <= B/2
+            fdLim = [-1 1] * floor(P.bw_hz / 2 / 1e3 / 0.5 + 1e-9) * 0.5;   % |fd| <= B/2, on the 0.5 kHz grid
             if ~isequal(C.fdSl.Limits, fdLim) || numel(C.fdSl.MajorTicks) ~= 5
                 C.fdSl.Limits = fdLim;
                 C.fdSl.MajorTicks = fdLim(2) * [-1 -0.5 0 0.5 1];
@@ -956,28 +956,28 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'ItemsData', {'Rect', 'LFM', 'NLFM', 'PhaseCode'}, 'ValueChangedFcn', @(s,~) app.onCtl('modulation', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Modulation', C.modulation);
             [C.dutySl, C.duty, gS] = MatchedFilterExplorer.sliderPair(L, [0.01 0.5], '%.3f', [0.01 0.5], ...
-                @(v) app.onDuty(v));
+                @(v) app.onDuty(v), 0.01);
             C.dutySl.Tag = 'dutySlider';
             C.dutySl.Tooltip = 'd = T/PRI = T*PRF. Changing d keeps the PRF and changes T.';
             C.duty.Tooltip = C.dutySl.Tooltip;
             tall(end+1) = r + 1;
             r = MatchedFilterExplorer.row3(L, r, 'Duty factor d', gS);
-            [C.pwSl, C.pw, gS] = MatchedFilterExplorer.sliderPair(L, [1 1000], '%.0f', [1 2000], ...
-                @(v) app.onPw(v));
+            [C.pwSl, C.pw, gS] = MatchedFilterExplorer.sliderPair(L, [10 1000], '%.0f', [1 2000], ...
+                @(v) app.onPw(v), 10);
             C.pw.ValueDisplayFormat = '%.2f';
             C.pwSl.Tag = 'pwSlider';
-            C.pwSl.Tooltip = 'Changing T keeps d and changes the PRF (PRF = d/T). Box accepts up to 2000 µs.';
+            C.pwSl.Tooltip = 'Changing T keeps d and changes the PRF (PRF = d/T). Slider: 10 µs steps; box accepts any 1-2000 µs.';
             C.pw.Tooltip = C.pwSl.Tooltip;
             tall(end+1) = r + 1;
             r = MatchedFilterExplorer.row3(L, r, 'Pulse width T (µs)', gS);
             [C.prfSl, C.prf, gS] = MatchedFilterExplorer.sliderPair(L, [200 3000], '%.0f', [20 50000], ...
-                @(v) app.onPrf(v));
+                @(v) app.onPrf(v), 10);
             C.prfSl.Tag = 'prfSlider';
             C.prfSl.Tooltip = 'Drag to change the PRF; T = d/PRF follows. GetParams looks span 580-820 Hz.';
             tall(end+1) = r + 1;
             r = MatchedFilterExplorer.row3(L, r, 'PRF (Hz)', gS);
             [C.bwSl, C.bw, gS] = MatchedFilterExplorer.sliderPair(L, [0.05 5], '%.2f', [0.01 50], ...
-                @(v) app.onBw(v));
+                @(v) app.onBw(v), 0.01);
             C.bw.ValueDisplayFormat = '%.3f';
             C.bwSl.Tag = 'bwSlider';
             C.bwSl.Tooltip = 'Sweep bandwidth B (also sets fs = osf*B). Box accepts 0.01-50 MHz.';
@@ -1011,7 +1011,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             r = MatchedFilterExplorer.row(L, r, 'Oversampling fs/B', C.osf);
             % Doppler slider limits follow +-B/2 (the model's limit); set in syncControls.
             [C.fdSl, C.fd, gS] = MatchedFilterExplorer.sliderPair(L, [-250 250], '%g', [-Inf Inf], ...
-                @(v) app.onCtl('fd_hz', v * 1e3));
+                @(v) app.onCtl('fd_hz', v * 1e3), 0.5);
             C.fd.ValueDisplayFormat = '%.3f';
             C.fdSl.Tag = 'fdSlider';
             C.fdSl.Tooltip = 'Doppler shift added to every target (kHz); slider spans -B/2 to +B/2';
@@ -1037,7 +1037,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             C.noiseOn = uicheckbox(L, 'Text', 'Add noise', 'ValueChangedFcn', @(s,~) app.onCtl('noiseOn', s.Value));
             r = MatchedFilterExplorer.row(L, r, 'Noise', C.noiseOn);
             [C.snrSl, C.snr, gS] = MatchedFilterExplorer.sliderPair(L, [-30 40], '%.0f', [-30 40], ...
-                @(v) app.onCtl('snr_db', v));
+                @(v) app.onCtl('snr_db', v), 1);
             C.snr.ValueDisplayFormat = '%.1f';
             C.snrSl.Tag = 'snrSlider';
             C.snrSl.Tooltip = 'Input (pre-compression) SNR per sample of a 0 dB target; needs Add noise on';
@@ -1098,9 +1098,8 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             ptg = uitabgroup(R);
             tabO = uitab(ptg, 'Title', 'Matched-filter output', 'BackgroundColor', 'w');
             tabP = uitab(ptg, 'Title', 'Product of filter taps and signal', 'BackgroundColor', 'w');
-            tabF = uitab(ptg, 'Title', 'Instantaneous frequency', 'BackgroundColor', 'w');
-            tabS = uitab(ptg, 'Title', 'Frequency spectrum', 'BackgroundColor', 'w');
-            C.plotTabs = ptg;  C.tabOut = tabO;  C.tabProd = tabP;  C.tabFinst = tabF;  C.tabSpec = tabS;
+            tabFS = uitab(ptg, 'Title', 'Instantaneous frequency and spectrum', 'BackgroundColor', 'w');
+            C.plotTabs = ptg;  C.tabOut = tabO;  C.tabProd = tabP;  C.tabFreq = tabFS;
             % output tab: a Linear | dB switch above the plot
             OG = uigridlayout(tabO, [2 1], 'RowHeight', {26, '1x'}, 'Padding', [6 2 2 0], ...
                 'RowSpacing', 0, 'BackgroundColor', 'w');
@@ -1246,13 +1245,13 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'Tooltip', ['Input SNR per sample (noise in fs). Output: predicted = input + 10log10(T fs) ' ...
                 '+ window, eclipse and Doppler losses; measured = this noise realization. All in dB. ' ...
                 'Peak shift: measured output peak minus true delay (range-Doppler coupling).']);
-            tl4 = tiledlayout(tabF, 1, 1, 'Padding', 'compact');
-            H.ax4a = MatchedFilterExplorer.styleAxes(nexttile(tl4));
+            % f(t) on the left third, spectrum on the right two thirds of one tab
+            tl4 = tiledlayout(tabFS, 1, 3, 'Padding', 'compact', 'TileSpacing', 'compact');
+            H.ax4a = MatchedFilterExplorer.styleAxes(nexttile(tl4, 1));
             H.finst = plot(H.ax4a, NaN, NaN, '-', 'Color', [0.2 0.6 0.2], 'LineWidth', 1.2);
             H.ax4a.Title.String = 'Instantaneous frequency f(t)';
             H.ax4a.XLabel.String = 't (\mus)';  H.ax4a.YLabel.String = 'MHz';
-            tl5 = tiledlayout(tabS, 1, 1, 'Padding', 'compact');
-            H.ax4b = MatchedFilterExplorer.styleAxes(nexttile(tl5));
+            H.ax4b = MatchedFilterExplorer.styleAxes(nexttile(tl4, 2, [1 2]));
             H.spec = plot(H.ax4b, NaN, NaN, '-', 'Color', [0.4 0.2 0.6]);
             H.ax4b.Title.String = 'Spectrum of the transmitted pulse |S(f)|';
             H.ax4b.XLabel.String = 'f (MHz)';  H.ax4b.YLabel.String = 'dB';
@@ -1325,20 +1324,44 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
             r = r + 2;
         end
 
-        function [sl, ed, g] = sliderPair(L, lim, fmt, edLim, cb)
+        function [sl, ed, g] = sliderPair(L, lim, fmt, edLim, cb, step)
             % Slider (live while dragging) + numeric box in one sub-grid; both call cb(value).
+            % With a step, the slider moves in jumps of that size (values on the grid k*step,
+            % within its limits); the box takes any value inside edLim. A value set by the app
+            % (e.g. a PRF that follows a pulse-width change) is shown exactly, off the grid.
             % Interruptible off + BusyAction cancel drops drag events that arrive while a
             % recompute is still running, so dragging stays responsive.
+            if nargin < 6, step = []; end
             g = uigridlayout(L, [2 2], 'RowHeight', {24, '1x'}, 'ColumnWidth', {'1x', 70}, ...
                 'Padding', [8 0 0 0], 'ColumnSpacing', 10, 'RowSpacing', 0);
             sl = uislider(g, 'Limits', lim, 'MajorTicks', lim, 'MinorTicks', [], ...
-                'Interruptible', 'off', 'BusyAction', 'cancel', ...
-                'ValueChangingFcn', @(~,e) cb(e.Value), 'ValueChangedFcn', @(s,~) cb(s.Value));
+                'Interruptible', 'off', 'BusyAction', 'cancel');
+            if ~isempty(step), sl.Step = step; end
             sl.MajorTickLabels = arrayfun(@(v) sprintf(fmt, v), lim, 'UniformOutput', false);
             sl.Layout.Row = [1 2];  sl.Layout.Column = 1;
             ed = uieditfield(g, 'numeric', 'Limits', edLim, 'ValueDisplayFormat', fmt, ...
                 'ValueChangedFcn', @(s,~) cb(s.Value));
             ed.Layout.Row = 1;  ed.Layout.Column = 2;
+            sl.ValueChangingFcn = @(s,e) MatchedFilterExplorer.onStepSlider(s, e.Value, ed, cb, step, true);
+            sl.ValueChangedFcn  = @(s,~) MatchedFilterExplorer.onStepSlider(s, s.Value, ed, cb, step, false);
+        end
+
+        function v = snapStep(v, step, lim)
+            % Nearest grid value k*step inside lim (rounded to drop float noise like 0.30000000004).
+            if isempty(step), return; end
+            v = round(round(v / step) * step, 10);
+            if v < lim(1), v = v + step * ceil(round((lim(1) - v) / step, 10)); end
+            if v > lim(2), v = v - step * ceil(round((v - lim(2)) / step, 10)); end
+            v = round(v, 10);
+        end
+
+        function onStepSlider(sl, v, ed, cb, step, dragging)
+            % Slider event: snap to the step grid. While dragging, skip the recompute when the
+            % snapped value has not changed (the box already shows the model's current value).
+            v = MatchedFilterExplorer.snapStep(v, step, sl.Limits);
+            if dragging && ~isempty(step) && abs(v - ed.Value) < 1e-9 * max(1, abs(v)), return; end
+            if ~dragging && ~isempty(step), sl.Value = v; end
+            cb(v);
         end
 
         function r = head(L, r, text)

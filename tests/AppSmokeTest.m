@@ -207,6 +207,48 @@ classdef AppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(char(pwSl.Enable), 'on');
         end
 
+        function slidersMoveInSteps(tc)
+            % Each waveform/noise slider snaps to its step; the box accepts any value; a linked
+            % parameter that follows shows its exact (off-grid) value.
+            app = tc.App;
+            fig = app.Figure;
+            app.setParams(struct('modulation', 'LFM', 'fd_hz', 0));
+            sl = @(tag) findall(fig, 'Tag', tag);
+            drag = @(s, v) s.ValueChangingFcn(s, struct('Value', v));
+            steps = {'dutySlider', 0.01; 'pwSlider', 10; 'prfSlider', 10; 'bwSlider', 0.01; ...
+                'fdSlider', 0.5; 'snrSlider', 1};
+            for k = 1:size(steps, 1)
+                tc.verifyEqual(sl(steps{k, 1}).Step, steps{k, 2}, steps{k, 1});
+            end
+            % drags land on the grid
+            drag(sl('prfSlider'), 717.3);
+            tc.verifyEqual(app.P.duty / app.P.pw_s, 720, 'RelTol', 1e-9);
+            drag(sl('pwSlider'), 123.4);
+            tc.verifyEqual(app.P.pw_s, 120e-6, 'RelTol', 1e-12);
+            tc.verifyEqual(sl('prfSlider').Value, app.P.duty / 120e-6, 'RelTol', 1e-9);  % PRF follows, off-grid ok
+            drag(sl('dutySlider'), 0.2337);
+            tc.verifyEqual(app.P.duty, 0.23, 'AbsTol', 1e-12);
+            drag(sl('bwSlider'), 1.2345);
+            tc.verifyEqual(app.P.bw_hz, 1.23e6, 'RelTol', 1e-12);
+            drag(sl('fdSlider'), 1.3);
+            tc.verifyEqual(app.P.fd_hz, 1500, 'AbsTol', 1e-9);
+            drag(sl('snrSlider'), 7.6);
+            tc.verifyEqual(app.P.snr_db, 8);
+            % release snaps the thumb too
+            s = sl('pwSlider');  s.Value = 147;  s.ValueChangedFcn(s, []);
+            tc.verifyEqual(s.Value, 150);  tc.verifyEqual(app.P.pw_s, 150e-6, 'RelTol', 1e-12);
+            % the box takes exact values
+            app.setParam('pw_s', 123.4e-6);
+            tc.verifyEqual(s.Value, 123.4, 'AbsTol', 1e-9);
+            % Doppler limits stay on the 0.5 kHz grid for an odd bandwidth
+            app.setParams(struct('fd_hz', 0, 'bw_hz', 0.333e6));
+            tc.verifyEqual(sl('fdSlider').Limits, [-166.5 166.5]);
+            % the combined f(t) / spectrum tab: f(t) on the left third, spectrum the right two
+            a4 = findall(fig, 'Tag', 'finstAxes');  a5 = findall(fig, 'Tag', 'specAxes');
+            tc.verifyEqual(a4.Parent, a5.Parent);
+            tc.verifyEqual(a4.Layout.Tile, 1);  tc.verifyEqual(a5.Layout.TileSpan, [1 2]);
+        end
+
         function frequencyPlotsZoom(tc)
             % Instantaneous-frequency and spectrum plots zoom/pan like the output plot; the
             % user's zoom survives a redraw that keeps the natural window; Reset zoom restores it.
