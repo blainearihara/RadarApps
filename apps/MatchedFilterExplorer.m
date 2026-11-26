@@ -1336,7 +1336,7 @@ classdef MatchedFilterExplorer < ui.TeachingAppBase
                 'Padding', [8 0 0 0], 'ColumnSpacing', 10, 'RowSpacing', 0);
             sl = uislider(g, 'Limits', lim, 'MajorTicks', lim, 'MinorTicks', [], ...
                 'Interruptible', 'off', 'BusyAction', 'cancel');
-            if ~isempty(step), sl.Step = step; end
+            if ~isempty(step) && isprop(sl, 'Step'), sl.Step = step; end   % Step: newer releases; the callback snaps anyway
             sl.MajorTickLabels = arrayfun(@(v) sprintf(fmt, v), lim, 'UniformOutput', false);
             sl.Layout.Row = [1 2];  sl.Layout.Column = 1;
             ed = uieditfield(g, 'numeric', 'Limits', edLim, 'ValueDisplayFormat', fmt, ...

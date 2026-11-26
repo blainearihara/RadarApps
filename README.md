@@ -9,6 +9,15 @@ and every app can also be driven from scripts and tests.
 | [Matched-Filter Explorer](#matched-filter-explorer-radar-teaching-app-1) | Pulse compression: an echo sliding through the matched filter's delay line, LFM / NLFM / phase codes, windows, eclipsing, range ambiguity, SNR gain, Doppler coupling, baseband vs passband |
 | [Array Pattern Explorer](#app-2--array-pattern-explorer) | 2-D phased arrays: array factor, element patterns, steering and scan loss, grating lobes in sine space, lattices, tapers, beam squint, phase quantization, subarrays, failed elements |
 
+## Guided tours
+Student walkthroughs of each app: what to look at, the physics behind it, and short experiments
+with the numbers you should see. Each is in Markdown (reads on GitHub) and PDF.
+
+| App | Markdown | PDF |
+|---|---|---|
+| Matched-Filter Explorer | [MatchedFilterExplorer_Guide.md](docs/guides/MatchedFilterExplorer_Guide.md) | [MatchedFilterExplorer_Guide.pdf](docs/guides/MatchedFilterExplorer_Guide.pdf) |
+| Array Pattern Explorer | [ArrayPatternExplorer_Guide.md](docs/guides/ArrayPatternExplorer_Guide.md) | [ArrayPatternExplorer_Guide.pdf](docs/guides/ArrayPatternExplorer_Guide.pdf) |
+
 ![Matched-Filter Explorer](docs/images/matched_filter_explorer.png)
 ![Array Pattern Explorer](docs/images/array_pattern_explorer.png)
 
