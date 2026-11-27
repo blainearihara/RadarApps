@@ -42,3 +42,14 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   kept local via .gitignore; MatlabApp renamed `MatlabApp_archive`. 78/78 tests pass.
 - `CLAUDE.md` (rules) added; this wiki seeded from NOTES.md, README, guides, code and chats v1–v3.
 - Finding: `ref/DopplerFilter.m` axis/size issues confirmed in MATLAB ([[doppler-filter]]).
+
+## [2026-11-27] lint | First wiki lint (report only, no fixes yet)
+- Links: none broken; only `index` has no inbound links (expected).
+- Re-verified in MATLAB (WaveformTest, ArrayCoreTest, FftCoreTest, 31/31): LFM PSLR −13.40 dB,
+  Hamming rx −40.71 dB / tx −49.59 dB, NLFM (0.5, 1.5) −22.24 dB, ENBW and scalloping figures.
+- Companion scripts: all follow §4 (header, §0 units, numbered equation-titled sections, check vs
+  core and theory, minimal plots). Two open points for Blaine: ArrayPatternScript calls
+  `taylorwin` (Signal Processing Toolbox, undeclared) when taper = 'taylor', and it steers to 30°
+  by default where the app uses 0° (stated in its header).
+- Stale `verified` dates on 9 pages are an artifact (repo created 2026-11-25); proposed refresh.
+- Definition of done: only gap is the FFT Explorer guide (already on the roadmap).
