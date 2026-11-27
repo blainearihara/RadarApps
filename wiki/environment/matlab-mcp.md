@@ -1,0 +1,32 @@
+---
+status: active
+updated: 2026-11-27
+verified: 2026-11-27
+files: []
+tags: [environment, matlab]
+---
+# MATLAB through the MCP server
+
+Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MATLAB MCP server
+(Claude Desktop). Lessons learned:
+- **Never `restoredefaultpath`**: it removes the MCP helper functions; the link dies until MATLAB
+  restarts (happened 2026-11-27). If MATLAB stops answering, ask Blaine to restart or close
+  MATLAB — a closed MATLAB is relaunched by the next call.
+- **Call length:** in Nov 2026 calls over ~80 s were killed and the session restarted (path and
+  figures lost). On 2026-11-27 a 131 s `runTests` call completed — the limit seems gone, but for
+  long jobs still prefer scripts that log progressively to `out/*.txt`.
+- **Variables and figures may not survive between calls.** Each call should `cd` and `setupPaths`.
+- **Companion scripts start with `clear`**: they wipe the caller's variables, including loop
+  variables (two failed attempts on 2026-11-27). Run one script per call, inline names only.
+- **Before re-running a changed classdef:**
+  `delete(findall(groot,'Type','figure')); delete(timerfindall); clear all; rehash`.
+  `clear classes` is blocked by lingering onCleanup objects. MATLAB keeps an old classdef while
+  instances exist.
+- **Display asleep → `drawnow`/`exportapp` on uifigures stall ~60–75 s per frame** (hidden or
+  visible). Take snapshots and timings only with the screen awake.
+- Headless: `uifigure('Visible','off')` works; use `exportapp(fig)` (includes controls) or
+  `exportgraphics(fig)`, not `exportgraphics(ax)` (blank). First `drawnow` on a new figure ~90 ms;
+  steady-state YData + drawnow ~2.6 ms hidden.
+- Play animations use a MATLAB timer (fixedSpacing 30 ms, BusyMode drop); `app.close()` deletes it.
+- When MATLAB is unavailable, core math can be checked in Octave in Claude's workspace (done for
+  FFT Explorer), but MATLAB is the reference — rerun there.

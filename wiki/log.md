@@ -1,0 +1,44 @@
+# Log
+
+Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
+(types: session, ingest, lint, decision). `grep "^## \[" wiki/log.md | tail -5`.
+
+## [2026-11-19] session | App 1 planned and started (Matched-Filter Explorer)
+- Prompt framework ("Part A") for the app series agreed; Claude Desktop chosen over Claude Code
+  for more intermittent steering. Milestone 1 (core) done. Source: `history/NOTES_MatlabApp_2026-11-24.md`.
+
+## [2026-11-20] session | Matched-Filter Explorer milestones 2–5
+- Static app, live slider, Play/Pause, phase codes, passband view, SNR readouts; 24/24 tests.
+- Blaine's revisions: PRF slider, duty factor above T, NLFM a/g sliders, slider = time since transmit.
+
+## [2026-11-21] session | MFE layout; App 2 (Array Pattern Explorer) started
+- MFE: tabs for plots and Targets/Readout, per-target range sliders, wheel zoom.
+- APE decisions: own core cross-checked with toolbox, dBi, 8x8 λ/2 300 MHz default.
+
+## [2026-11-22] session | Array Pattern Explorer M3: baked lighting, grating-lobe display
+- Root cause of 10 s updates: gouraud lighting; fixed with baked lighting ([[array-baked-lighting]]).
+
+## [2026-11-23] session | MFE time convention changed twice
+- t = 0 at transmit start, R = c·t/2; purple transmitted pulse added, then removed as confusing
+  ([[mfe-time-convention]]). Output dB/linear buttons; pulse panel folded into tabs.
+
+## [2026-11-24] session | MFE km/nmi units
+- `distUnit` display parameter; `app.distU()` single conversion point. 26/26 MFE tests.
+
+## [2026-11-25] session | RadarApps repo created; MFE polish
+- Private GitHub repo `blainearihara/RadarApps`; only `ref/WaveformGenerator.m` from ref/ published.
+- MFE: duty/T/Doppler sliders, true vs measured peak lines, B and SNR sliders, Doppler in kHz.
+
+## [2026-11-26] session | Guides; MFE combined f(t)/spectrum tab; videos project
+- Guided-tour guides (Markdown + PDF) for MFE and APE in `docs/guides/`.
+- Separate project started: Manim tutorial videos using the apps.
+
+## [2026-11-27] session | FFT Explorer and companion scripts
+- App 3 (FFT Explorer) with DFT-as-filter-bank as default ([[fft-dft-as-filter-bank]]).
+- Companion scripts for all three apps; Blaine: "exactly the rudimentary, bare-minimum style".
+
+## [2026-11-27] decision | Adopt the LLM-wiki pattern; consolidate into RadarApps
+- MatlabApp merged into RadarApps (RadarApps was newer for all shared files); private ref/
+  kept local via .gitignore; MatlabApp renamed `MatlabApp_archive`. 78/78 tests pass.
+- `CLAUDE.md` (rules) added; this wiki seeded from NOTES.md, README, guides, code and chats v1–v3.
+- Finding: `ref/DopplerFilter.m` axis/size issues confirmed in MATLAB ([[doppler-filter]]).

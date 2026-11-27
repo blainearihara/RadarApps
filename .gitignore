@@ -11,5 +11,3 @@ ref/*
 # Obsidian vault settings (wiki/ is opened as a vault)
 .obsidian/
 
-# Old MatlabApp NOTES.md quotes private ref/GetParams values; local only until reviewed
-wiki/history/

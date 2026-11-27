@@ -1,0 +1,59 @@
+# RadarApps wiki — index
+
+Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]] and the end of [[log]].
+
+## Top level
+- [[roadmap]] — status per app against the definition of done, next steps, noted-not-fixed issues
+- [[log]] — chronological record of sessions and decisions
+
+## Apps
+- [[matched-filter-explorer]] — App 1: pulse compression with echoes sliding through a fixed filter
+- [[array-pattern-explorer]] — App 2: 2-D phased-array patterns, toolbox-style 3D view
+- [[fft-explorer]] — App 3: the DFT as a filter bank, and the FFT that computes it
+- [[doppler-filter-app]] — App 4 (planned): Doppler filtering on `ref/DopplerFilter.m`
+
+## Conventions
+- [[app-architecture]] — classdef + uifigure, +core/+ui split, schema → defaults → validate, caching
+- [[ui-style]] — layout and control patterns Blaine has asked for, and ones he rejected
+- [[companion-scripts]] — the bare-minimum math script for each app (standard + examples)
+- [[testing]] — what the tests check, textbook/toolbox numbers, headless app tests
+- [[units-and-time]] — SI with suffixes, time zero, R = c·t/2, normalization
+- [[guides-and-docs]] — README sections, guided-tour guides, numbers from scripts
+
+## Decisions
+- [[no-app-designer]] — UIs in code, never `.mlapp`
+- [[mfe-fixed-filter-sliding-echoes]] — the filter stays put; echoes slide through it
+- [[mfe-time-convention]] — t = 0 at transmit start, R = c·t/2, no transmitted-pulse overlay
+- [[mfe-window-placement]] — windows offered on receive (mismatched) or transmit
+- [[mfe-defaults-from-getparams]] — defaults copied from `ref/GetParams.m`
+- [[array-own-core-vs-toolbox]] — own array math, checked against `pattern()`
+- [[array-baked-lighting]] — precomputed lighting for the 3D surface (42 s → 35 ms)
+- [[fft-dft-as-filter-bank]] — DFT taught first as a bank of correlators
+- [[consolidate-into-radarapps]] — one working copy; private ref/ kept local
+
+## Concepts
+- [[pulse-compression]] — matched filter, SNR gain, measured LFM/NLFM sidelobes
+- [[lfm-and-tangent-nlfm]] — LFM and the tangent NLFM (a, g), PSLR table
+- [[phase-codes]] — Barker and Frank codes
+- [[windows-and-mismatch-loss]] — sidelobes vs mainlobe width vs loss, ENBW, scalloping
+- [[range-doppler-coupling]] — LFM peak shift f_d·T/B
+- [[eclipsing-and-range-ambiguity]] — blanking during transmit, wrapping beyond one PRI
+- [[array-factor-2d]] — geometry, steering, element patterns, directivity in dBi
+- [[grating-lobes]] — sine space, spacing, scan limits
+- [[dft-as-filter-bank]] — DFT/FFT, zero padding, leakage, processing gain
+
+## Shared code
+- [[teaching-app-base]] — `+ui/TeachingAppBase.m`, the base class of every app
+- [[pattern-surface-3d]] — `+ui/PatternSurface3D.m`, toolbox-look 3D pattern renderer
+- [[waveform-generator]] — `ref/WaveformGenerator.m`: interface, normalization, five quirks
+- [[doppler-filter]] — `ref/DopplerFilter.m`: interface and two confirmed issues
+- [[getparams]] — `ref/GetParams.m`: the parameter source for defaults (not callable here)
+- [[array-ref-functions]] — `ref/Compute*/Generate*/Get*` array-gain functions and their conventions
+
+## Environment
+- [[matlab-mcp]] — running MATLAB through the MCP server: gotchas and workarounds
+- [[git-and-shell]] — committing from the desktop-app shell, pushing, delete permission
+- [[toolboxes]] — what is installed on Blaine's Mac
+
+## History (read-only sources)
+- `history/NOTES_MatlabApp_2026-11-24.md` — the original project log from MatlabApp (Apps 1–2)
