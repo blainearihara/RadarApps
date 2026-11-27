@@ -8,6 +8,12 @@ and every app can also be driven from scripts and tests.
 |---|---|
 | [Matched-Filter Explorer](#matched-filter-explorer-radar-teaching-app-1) | Pulse compression: an echo sliding through the matched filter's delay line, LFM / NLFM / phase codes, windows, eclipsing, range ambiguity, SNR gain, Doppler coupling, baseband vs passband |
 | [Array Pattern Explorer](#app-2--array-pattern-explorer) | 2-D phased arrays: array factor, element patterns, steering and scan loss, grating lobes in sine space, lattices, tapers, beam squint, phase quantization, subarrays, failed elements |
+| [FFT Explorer](#app-3--fft-explorer) | The DFT as a bank of filters and the FFT that computes it: sampling, aliasing, magnitude/phase, power and PSD scaling, windows, leakage, scalloping, zero padding, Parseval, processing gain |
+
+Each app has a companion **script** (`apps/MatchedFilterScript.m`, `apps/ArrayPatternScript.m`,
+`apps/FFTScript.m`): the bare-minimum math under the app, in `%%` sections with plainly named
+variables, so you can set breakpoints and inspect the signal, filters and outputs step by step.
+Each ends by checking its numbers against the app's own core.
 
 ## Guided tours
 Student walkthroughs of each app: what to look at, the physics behind it, and short experiments
@@ -32,18 +38,21 @@ with the numbers you should see. Each is in Markdown (reads on GitHub) and PDF.
 setupPaths
 app1 = MatchedFilterExplorer;
 app2 = ArrayPatternExplorer;
-runTests                              % matched-filter test suite (tests/*Test.m)
+app3 = FFTExplorer;
+MatchedFilterScript                   % or ArrayPatternScript, FFTScript (step through with breakpoints)
+runTests                              % all test suites (tests/*Test.m)
 ```
 
 ## Layout
 | Folder | Contents |
 |---|---|
-| `apps/` | `MatchedFilterExplorer.m`, `ArrayPatternExplorer.m` |
+| `apps/` | `MatchedFilterExplorer.m`, `ArrayPatternExplorer.m`, `FFTExplorer.m` and the companion scripts `MatchedFilterScript.m`, `ArrayPatternScript.m`, `FFTScript.m` |
 | `+core/` | Matched-filter math (waveforms, echoes, filtering, metrics) |
 | `+core/+array/` | Array math (geometry, element patterns, tapers, weights, directivity, grating lobes) |
+| `+core/+fft/` | DFT/FFT math (tones, windows and their metrics, filter bank, radix-2 FFT, spectrum scaling) |
 | `+ui/` | Shared app base class and the toolbox-style 3D pattern renderer |
 | `ref/` | `WaveformGenerator.m` (pulse generator used by `core.makeWaveform`) |
-| `tests/` | `matlab.unittest` suites for both apps |
+| `tests/` | `matlab.unittest` suites for all three apps |
 | `scripts/` | Environment check, test runners, render and timing helpers |
 
 ---
@@ -278,3 +287,54 @@ Walkthrough: [Array Pattern Explorer: A Guided Tour of 2-D Phased Arrays](https:
 The 3D shading is computed per vertex (`ui.PatternSurface3D`, Lighting 'baked'), because MATLAB's live lighting was too slow for real-time updates; it reproduces the toolbox look.
 
 The core is `+core/+array`. Tests: `tests/ArrayCoreTest.m` (against the toolbox and closed forms) and `tests/ArrayAppSmokeTest.m`.
+
+---
+
+# App 3 — FFT Explorer
+
+A textbook primer on the discrete Fourier transform and the FFT, laid out as three steps:
+build a signal, sample it, transform it. The DFT is shown first as what it is, a bank of
+correlators ("filters") at frequencies you choose; the FFT is then the fast algorithm for one
+particular bank. All math is in `+core/+fft` and checked in `tests/FftCoreTest.m`.
+
+```matlab
+setupPaths
+app = FFTExplorer;                    % hidden for scripts: FFTExplorer('Visible','off')
+app.applyPreset('Coarse bank: filters miss the tone');
+app.matchFftGrid();                   % bank spacing fs/N over the full band = the FFT's bins
+```
+
+## The three steps (left panel)
+| Step | Controls |
+|---|---|
+| 1. Signal | Real cosines or complex exponentials; *Add a tone* (up to 8; frequency, amplitude, phase in the Tones tab, each with a frequency slider in 1/20-bin steps); DC offset; white noise with SNR slider. |
+| 2. Sampling | Duration T (slider + box, ms), sample rate fs (Hz) and sample interval Δt = 1/fs (ms), linked both ways; N = T fs is shown. *Show* continuous signal x(t) and/or discrete samples x[n] = x(nΔt) in the top plot. |
+| 3. Transform | *DFT (filter bank)*: bank from / to (Hz), filter spacing and number of filters M (linked: M = span/spacing + 1), *Match FFT grid*, *Full band*, overlay the FFT bins, draw each filter's response. *FFT*: zero padding, one-/two-sided range. Window applies to both. |
+
+Each DFT-bank output is Y(f_m) = Σ x[n]w[n] e^{-j2π f_m n/fs}: the signal multiplied by a complex
+sinusoid at f_m and summed. It is large where a filter matches a tone. The FFT computes exactly
+the bank with f_m = m fs/N, m = 0 ... N-1, in (N/2)log₂N multiplies instead of the bank's M·N.
+
+## What the presets show (fs = 1 kHz, T = 64 ms, N = 64, record bins 15.625 Hz)
+| Preset | Lesson |
+|---|---|
+| DFT bank on the FFT grid | Bank spacing fs/N over 0 … fs: the bank's outputs and the FFT bins are the same numbers (max difference ~1e-13 in the readout). The upper half (fs/2 … fs) mirrors the lower half for a real signal. |
+| Finer bank = zero padding | Spacing fs/(4N) gives the same values as a 4× zero-padded FFT: more points on the same DTFT, same resolution 1/T. |
+| Coarse bank: filters miss the tone | Spacing 2 bins with the tone exactly between two filters: every output is ~0 although the DTFT peaks at the tone. Turn on the filter responses to see the gap. |
+| Zoom: narrow band, fine spacing | 201 filters on 80–180 Hz: a bank can put all its filters where you look; the FFT cannot (its grid is fixed by N_FFT). The peak filter reads the tone's full amplitude. |
+| Tone between bins, Hann, two tones, strong + weak, aliasing, square wave, complex/real, noise, phase, DC | Leakage, windows, resolution, dynamic range, aliasing, harmonics, mirror image, processing gain, phase, bin 0, on either transform. |
+
+## Other tabs
+Magnitude & phase; *Bin explorer* (one filter or FFT bin as a correlation: basis, products, and
+the phasor walk to its output; shows f_m in cycles per record, a whole number only on the FFT
+grid); *Window* (shape, spectrum, ENBW, scalloping, sidelobes); *How the FFT works* (8-point
+radix-2 butterfly, stage by stage, and N² vs (N/2)log₂N with your bank's M·N marked); Readout
+(sampling, bank, bank-vs-FFT check, operation counts, window figures, per-tone readings).
+
+## Numbers worth checking
+- A tone on bin 8 (125 Hz) reads its amplitude exactly; every other bin is 0.
+- Half-bin tone: pure scalloping loss −3.92 dB rectangular, −1.42 dB Hann, −0.01 dB flat top
+  (a real tone with a rectangular window reads −3.73 dB: its mirror image at −f leaks in too).
+- ENBW: rectangular 1.00, Hann 1.50, Hamming 1.36, Blackman 1.73, Blackman-Harris 2.00 bins.
+- 700 Hz sampled at 1 kHz gives the same samples as 300 Hz.
+- N = 64: DFT 4096 complex multiplies, radix-2 FFT 192 (21× fewer); at 4096 points, 683× fewer.
