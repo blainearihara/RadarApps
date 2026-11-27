@@ -3,3 +3,13 @@ scripts/out/
 *.asv
 *.mat
 .DS_Store
+
+# Private reference code: only WaveformGenerator.m is published
+ref/*
+!ref/WaveformGenerator.m
+
+# Obsidian vault settings (wiki/ is opened as a vault)
+.obsidian/
+
+# Old MatlabApp NOTES.md quotes private ref/GetParams values; local only until reviewed
+wiki/history/
