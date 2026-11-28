@@ -1,0 +1,15 @@
+function S = paramSchema()
+%PARAMSCHEMA  Parameters of the Doppler Filter Explorer: the shared scene table
+%   (core.scene.paramSchema) plus Doppler filtering and display rows. Targets: p.targets
+%   (core.scene.targetSchema). Columns: see core.scene.schemaTable.
+wins = {'none','hamming','hann','blackman','kaiser','tukey','taylor','chebyshev'};
+C = {
+'dfOn'         ''      true         []     []     []    {}  'sigproc'  'spec' 'Apply Doppler filtering (FFT across pulses)'
+'dfTaper'      ''      'chebyshev'  []     []     []    wins 'sigproc' 'GetParams sigproc.df_taper' 'Doppler (slow-time) taper'
+'dopFftStep'   ''      1            0      4      1     {}  'sigproc'  'ref DopplerFilter doppler_fft_size = 2^nextpow2(N)' 'Doppler FFT size: 0 = N (no padding), 1 = next power of 2, 2/3/4 = 2x/4x/8x that'
+'chanView'     ''      'max'        []     []     []    {'max','mean','channel'} 'display' 'Blaine 2026-11-28' 'Map from the channels: max over channels, mean power, or one channel'
+'chanSel'      ''      1            1      256    1     {}  'display'  'spec' 'Channel shown when chanView = channel'
+'distUnit'     ''      'km'         []     []     []    {'km','nmi'} 'display' 'user' 'Unit of displayed distances'
+};
+S = [core.scene.paramSchema(); core.scene.schemaTable(C)];
+end

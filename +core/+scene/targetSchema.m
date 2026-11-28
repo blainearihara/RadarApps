@@ -1,0 +1,21 @@
+function S = targetSchema()
+%TARGETSCHEMA  Fields of one target (an element of p.targets), with the same columns as
+%   core.scene.paramSchema. A target is placed at t = 0 by range and angle relative to the
+%   ownship and the beam, so every target defaults to the beam centre (azOffset 0) and stays in
+%   the beam when the ownship or beam changes (Blaine 2026-11-28). Velocity and acceleration are
+%   absolute ENU. Defaults: Target 1 of ref/Scenarios/narwal_acc.m (60 nmi, 20 deg right of the
+%   nose = the beam centre, 500 m/s, accelerating 25.5 m/s^2).
+C = {
+'range_m'      'm'     111120  100    1e6    100   {}  'target' 'narwal_acc Targets(1).startEnu_m (60 nmi)' 'Range from the ownship at t = 0'
+'azOffset_deg' 'deg'   0       -30    30     0.1   {}  'target' 'Blaine 2026-11-28' 'Azimuth from the beam centre at t = 0 (e.g. +0.4 or -1.2 deg)'
+'el_deg'       'deg'   0       -30    30     0.1   {}  'target' 'narwal_acc (same altitude)' 'Elevation from the ownship level plane at t = 0'
+'vE_mps'       'm/s'   300     -3000  3000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity East'
+'vN_mps'       'm/s'   -400    -3000  3000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity North'
+'vU_mps'       'm/s'   0       -1000  1000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity Up'
+'aE_mps2'      'm/s^2' 18      -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration East'
+'aN_mps2'      'm/s^2' 18      -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration North'
+'aU_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration Up'
+'rcs_dbsm'     'dBsm'  9       -40    40     0.5   {}  'target' 'narwal_acc Targets(1).rcs_dBsm' 'Mean radar cross section'
+};
+S = core.scene.schemaTable(C);
+end

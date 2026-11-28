@@ -1,14 +1,14 @@
 ---
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 verified: 2026-11-27
 files: [runTests.m, tests/]
 tags: [convention, testing]
 ---
 # Testing
 
-- Run: `setupPaths; runTests` (headless: `matlab -batch "runTests"`). 78 tests, ~2 min, all pass
-  (2026-11-27). `runTests` errors if any test file fails to load (MATLAB only warns otherwise).
+- Run: `setupPaths; runTests` (headless: `matlab -batch "runTests"`). 101 tests, 67 s, all pass
+  (2026-11-28). `runTests` errors if any test file fails to load (MATLAB only warns otherwise).
 - Show the numbers: tests print measured values, so a run doubles as a report.
 
 ## What the tests check
@@ -24,6 +24,14 @@ Results you can predict on paper, or match against a MathWorks toolbox:
   (2e-3).
 - FFT (`FftCoreTest`): bank = FFT on its grid, finer bank = zero padding, bank peaks at any tone
   frequency, bad values rejected, window metrics.
+- Scene (`SceneCoreTest`): narwal placement to 0.01 m, kinematics vs hand calc and finite
+  differences, t0 propagation, range equation by hand, Swerling means, unit noise, eclipse
+  fraction, phase −4πR/λ (vs the ref formula's drift), fractional delay vs analytic LFM, channel
+  phases, bad values rejected.
+- Doppler (`DopplerCoreTest`): axis fix (N = 8 and 7), zero-padding stops and interpolation,
+  noise at unit power after every stage, gains through the chain (none / Chebyshev), default
+  scenario folding and errors, acceleration centroid, stage switches, fast-time Doppler shift,
+  timing.
 - App smoke tests (`AppSmokeTest`, `ArrayAppSmokeTest`, `FftAppSmokeTest`): build the app hidden,
   drive it through its public methods (presets, tabs, sliders), check results and timings.
 

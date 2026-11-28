@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 verified: 2026-11-27
 files: [+ui/TeachingAppBase.m, +core/paramSchema.m, +core/+array/paramSchema.m, +core/+fft/paramSchema.m, setupPaths.m, runTests.m]
 tags: [convention, architecture]
@@ -20,7 +20,12 @@ doc numbers; each finds the repo root one level up) · `ref/` (Blaine's code, re
 Each app is a `classdef` subclass of `ui.TeachingAppBase` building `uifigure` + `uigridlayout` +
 `uiaxes` in code.
 
+- Since 2026-11-28: `+core/+scene/` is shared by the signal-chain apps (motion model, datacube;
+  [[scene-core]]); `+core/+doppler/` is App 4's package.
+
 ## Parameters: schema → defaults → validate
+- App 4 on: rows built by `core.scene.schemaTable` with an extra **`step`** column (sliders snap
+  to discrete steps, Blaine 2026-11-28) and a `source` column; targets have their own schema.
 - `paramSchema` is a cell table: name, unit, default, min, max, choices, group, description.
   Numeric values are range-checked, char values checked against choices, logicals must be
   true/false. Group names drive which work a change triggers.

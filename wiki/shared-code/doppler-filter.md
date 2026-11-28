@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 verified: 2026-11-27
 files: [ref/DopplerFilter.m]
 tags: [shared-code, ref, doppler]
@@ -32,5 +32,7 @@ The basis for the planned [[doppler-filter-app]]. Added 2026-11-27.
    power of 2.
 - Also: the commented-out "Analysis" blocks compute processing gain vs 10log10(num_pulses) — a
   ready-made teaching check for the app.
-- **Ask Blaine** how the app should handle 1–2 (wrap with a corrected axis, or show the issue as a
-  lesson) before building on this class.
+- **Resolved 2026-11-28 (Blaine):** not wrapped. `core.doppler.dopplerFilter` +
+  `core.doppler.dopplerAxis` are a fresh implementation: axis k·PRF/nfft centred for even and odd
+  nfft (d01: +0.25 PRF tone reads +0.25), FFT length = axis length, zero padding N / next 2^k /
+  2× / 4× / 8× (d02). See [[scene-fresh-motion-model]].

@@ -61,3 +61,14 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   How-the-FFT-works snapshots). FFT Explorer now meets the definition of done.
 - Lessons: MATLAB cached an edited script (`clear functions; rehash`); real-tone processing gain is
   N/(2 ENBW), 3 dB under the Readout's N/ENBW.
+
+## [2026-11-28] session | App 4 Doppler Filter Explorer: design and M1 core
+- Blaine's requirements and the new layout recorded on [[doppler-filter-app]]; decisions
+  [[scene-fresh-motion-model]], [[scene-two-level-time]], [[targets-placed-in-beam]],
+  [[noise-normalized-processing]], [[swerling-per-cpi]].
+- New shared `+core/+scene` (config container, motion model, range equation, datacube, truth) and
+  `+core/+doppler` (PC, Doppler FFT with zero padding and a fixed axis, measurement); 23 new tests,
+  101/101 pass in 67 s; default CPI 115 ms.
+- Findings on `ref/GenerateDataCube.m` and `SwerlingFactor.m` in [[generate-datacube]].
+- Open: the GetParams default target is −5 dB after PC + DF per channel (below the noise); ask
+  Blaine before M2.

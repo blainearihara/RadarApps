@@ -1,7 +1,7 @@
 ---
 status: active
 updated: 2026-11-28
-verified: 2026-11-27
+verified: 2026-11-28
 files: [apps/, tests/, docs/guides/]
 tags: [roadmap, status]
 ---
@@ -13,15 +13,17 @@ tags: [roadmap, status]
 | [[matched-filter-explorer]] | done | done | done | done | done | done | done |
 | [[array-pattern-explorer]] | done | done | done | done | done | done | done |
 | [[fft-explorer]] | done | done | done | done | done | done | done |
-| [[doppler-filter-app]] | — | — | — | — | — | — | stub |
+| [[doppler-filter-app]] | done (M1) | — | core done | — | — | — | active |
 
-Full test suite: 78/78 pass, ~2 min (2026-11-27, after the consolidation into RadarApps).
+Full test suite: 101/101 pass, 67 s (2026-11-28, after App 4 M1: +SceneCoreTest 14, +DopplerCoreTest 9).
 
 ## Next
-1. **Doppler filtering app** (App 4), built on `ref/DopplerFilter.m`. Blaine wants it *after*
-   FFT Explorer, which deliberately never mentions Doppler. Read [[doppler-filter]] first: the
-   ref class has two findings that the app must handle. Propose schema + layout before building.
-2. Future ideas (from the original series plan, not yet requested in detail): ambiguity function
+1. **Doppler Filter Explorer** (App 4): M1 core done 2026-11-28. Next **M2**: the new layout
+   (top fc/λ bar, grouped left panels, scenario plot + max-over-channels map, cuts below, PC/DF
+   checkboxes, discrete sliders); then M3 cuts/targets/presets, M4 script/README/guide/wiki.
+   First settle the default-target visibility issue on [[doppler-filter-app]].
+2. Beamforming app after that (angle response; channels already in the cube).
+3. Future ideas (from the original series plan, not yet requested in detail): ambiguity function
    explorer, Doppler/blind-speed explorer, CFAR explorer, STAP angle-Doppler explorer.
 
 ## Noted, not fixed (ask before fixing)

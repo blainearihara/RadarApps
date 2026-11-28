@@ -1,0 +1,38 @@
+---
+status: active
+updated: 2026-11-28
+verified: 2026-11-28
+files: [+core/+doppler/, +core/+scene/, tests/DopplerCoreTest.m, tests/SceneCoreTest.m]
+tags: [concept, doppler]
+---
+# Doppler filtering of a pulse train
+
+Doppler filtering is the DFT filter bank of [[dft-as-filter-bank]] applied across pulses (slow
+time) at each range sample: Z(m, k) = Σ_n w_n Y(m, n) e^{−j2πkn/nfft}.
+
+## Relations
+- Echo phase per pulse φ_n = −4πR_n/λ, so f_d = −2Ṙ/λ (positive closing).
+- Doppler resolution PRF/N = 1/CPI; range-rate resolution λ/(2·CPI).
+- Doppler folds at ±PRF/2; unambiguous range-rate interval λ·PRF/2; blind speeds k·λ·PRF/2.
+- Zero padding samples the same filters more finely; it adds no resolution (d02: padded bins at
+  every 4th point equal the unpadded FFT to 1e-12).
+- Gain on a bin: (Σw)²/Σw² = N·(taper loss); noise stays at unit power ([[noise-normalized-processing]]).
+- A range acceleration a sweeps f_d by 2·a·CPI/λ across the CPI (smears over that many Hz).
+- Fast-time Doppler on an LFM moves the compressed peak by −f_d·T/B ([[range-doppler-coupling]]).
+
+## Numbers (default App 4 scene, MATLAB 2026-11-28; DopplerCoreTest/SceneCoreTest)
+| Quantity | Value | Source |
+|---|---|---|
+| λ at 470 MHz | 0.6379 m | d05 |
+| PRF (snapped), N, nfft | 819.67 Hz, 164, 256 | d02 |
+| Doppler res. / Ṙ res. (unpadded) | 5.0 Hz / 1.6 m/s | PRF/N, by hand |
+| Ṙ interval (unambiguous) | 261.4 m/s (±130.7) | d05 |
+| Range bin, R_unamb, blank | 149.9 m, 182.9 km, 27.4 km | d05, t10 |
+| Target 1 at t_c: R, Ṙ, R̈ | 111 046 m, −742.08 m/s, −10.55 m/s² | d05 |
+| f_d → folded (PRFs) | +2326.8 → −132.23 Hz (3) ; Ṙ fold +42.17 m/s | d05 |
+| SNR per channel per pulse / full array | −23.51 / −13.51 dB | t07 |
+| Noise-free peak vs on-bin expectation | −5.36 vs −5.02 dB | d05 |
+| Noise-free errors at t_c | −0.004 range bins, −0.003 Doppler bins | d05 |
+| Chebyshev 60 dB taper loss, PC / DF | −1.83 / −1.83 dB | d04 |
+| Sweep at 50 m/s², centroid vs f_d(t_c) | 31.4 Hz; −208.37 vs −208.16 Hz | d06 |
+| LFM peak shift at f_d = 20.0 kHz | −7.337 samples (pred. −7.325) | d08 |

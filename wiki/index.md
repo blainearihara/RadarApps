@@ -10,7 +10,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[matched-filter-explorer]] — App 1: pulse compression with echoes sliding through a fixed filter
 - [[array-pattern-explorer]] — App 2: 2-D phased-array patterns, toolbox-style 3D view
 - [[fft-explorer]] — App 3: the DFT as a filter bank, and the FFT that computes it
-- [[doppler-filter-app]] — App 4 (planned): Doppler filtering on `ref/DopplerFilter.m`
+- [[doppler-filter-app]] — App 4 (in progress): Doppler Filter Explorer on an IQ cube from a motion model
 
 ## Conventions
 - [[app-architecture]] — classdef + uifigure, +core/+ui split, schema → defaults → validate, caching
@@ -30,6 +30,11 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[array-baked-lighting]] — precomputed lighting for the 3D surface (42 s → 35 ms)
 - [[fft-dft-as-filter-bank]] — DFT taught first as a bank of correlators
 - [[consolidate-into-radarapps]] — one working copy; private ref/ kept local
+- [[scene-fresh-motion-model]] — new +core/+scene motion model and datacube; ref fixes; nothing wrapped
+- [[scene-two-level-time]] — scene-time slider t0, then pulse-by-pulse motion across one CPI
+- [[targets-placed-in-beam]] — targets by range + azimuth offset from the beam centre
+- [[noise-normalized-processing]] — unit noise per sample; PC and DF keep noise at 0 dB
+- [[swerling-per-cpi]] — one RCS draw per CPI (calcPdPfa convention)
 
 ## Concepts
 - [[pulse-compression]] — matched filter, SNR gain, measured LFM/NLFM sidelobes
@@ -41,12 +46,15 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[array-factor-2d]] — geometry, steering, element patterns, directivity in dBi
 - [[grating-lobes]] — sine space, spacing, scan limits
 - [[dft-as-filter-bank]] — DFT/FFT, zero padding, leakage, processing gain
+- [[doppler-filtering]] — slow-time DFT, folding, resolution, gains, acceleration smear; App 4 numbers
 
 ## Shared code
 - [[teaching-app-base]] — `+ui/TeachingAppBase.m`, the base class of every app
 - [[pattern-surface-3d]] — `+ui/PatternSurface3D.m`, toolbox-look 3D pattern renderer
 - [[waveform-generator]] — `ref/WaveformGenerator.m`: interface, normalization, five quirks
-- [[doppler-filter]] — `ref/DopplerFilter.m`: interface and two confirmed issues
+- [[doppler-filter]] — `ref/DopplerFilter.m`: interface and two confirmed issues (fixed in our own FFT)
+- [[scene-core]] — `+core/+scene`: config container, motion model, range equation, datacube
+- [[generate-datacube]] — `ref/GenerateDataCube.m` and the scenario/class files: findings
 - [[getparams]] — `ref/GetParams.m`: the parameter source for defaults (not callable here)
 - [[array-ref-functions]] — `ref/Compute*/Generate*/Get*` array-gain functions and their conventions
 
