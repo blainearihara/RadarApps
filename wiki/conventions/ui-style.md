@@ -31,6 +31,18 @@ the existing ones ("a similar user interface and overall style" — Blaine, FFT 
 - Angle or value boxes beside important sliders (APE steering) and a one-click reset to the
   natural state (Broadside, Reset).
 
+## Signal-chain layout (App 4 on, Blaine 2026-11-28; [[signal-chain-app-base]])
+- Top bar with the key variable (carrier f_c and λ) and stage switches; left accordion of
+  grouped panels (waveform · processing · kinematics · simulation); scenario beside the processed
+  map; cuts in tabs below.
+- **Every slider is discrete** (snaps to the schema `step`), always paired with a box.
+- Stage on/off checkboxes to see each stage's effect; Max | Mean toggle for combining channels.
+
+## Rendering costs measured (2026-11-28, App 4)
+- Minor grid on a 3-D uiaxes: ~50 ms per frame (removed). WordWrap on labels ~14 ms each.
+- Changing titles, legends and colour limits every update forces axes re-layout: keep titles
+  static (dynamic text as an in-axes `text`), avoid legends on fast-updating axes, step CLim.
+
 ## Rejected or removed (don't propose again without a new reason)
 - **Showing Re and Im at once** — cluttered (v1).
 - **A slider for lag τ** — confusing; Blaine imagined sliding *time* (2026-11-20).

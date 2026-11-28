@@ -31,7 +31,7 @@ C = {
 'pcTaperPlacement' ''  'rx'         []     []     []    {'rx','tx'} 'sigproc' 'Blaine 2026-11-19 (MFE)' 'rx: taper the filter only (mismatched); tx: taper the transmitted pulse'
 % ---- antenna: uniform linear array along the body right axis, broadside = nose
 'numElem'      ''      60           2      256    1     {}  'antenna'  'GetParams antenna.num_tx_elements' 'Array elements (transmit uses all of them)'
-'numChan'      ''      10           1      256    1     {}  'antenna'  'Blaine 2026-11-28 (GetParams: 30)' 'Receive channels = subarrays of numElem/numChan elements. More channels make every update slower.'
+'numChan'      ''      20           1      256    1     {}  'antenna'  'Blaine 2026-11-28 (GetParams: 30)' 'Receive channels = subarrays of numElem/numChan elements. More channels make every update slower.'
 'elemSpacing_m' 'm'    d0           0.01   5      0.001 {}  'antenna'  'GetParams antenna.element_spacing_m' 'Element spacing d (fixed in metres, so d/lambda changes with fc)'
 'elemPower_w'  'W'     114          1      1e5    1     {}  'antenna'  'GetParams antenna.peak_power_watts' 'Peak transmit power per element'
 'elemGain_db'  'dB'    10*log10(0.2) -30   30     0.1   {}  'antenna'  'GetParams antenna.peak_gain_linear = 0.2' 'Element gain (isotropic pattern)'
@@ -53,7 +53,8 @@ C = {
 % ---- simulation
 't0_s'         's'     0            0      30     0.2   {}  'sim'      'Blaine 2026-11-28' 'Scene time: objects propagate from their t = 0 states; the CPI starts transmitting at t0'
 'noiseOn'      ''      true         []     []     []    {}  'sim'      'GetParams sim.generate_noise' 'Add receiver noise (unit power per complex sample)'
-'seed'         ''      1            0      1e6    1     {}  'sim'      'spec' 'Random seed (noise and RCS fluctuation)'
+'seed'         ''      1            0      1e6    1     {}  'sim'      'spec' 'Noise random seed'
+'rcsSeed'      ''      1            0      1e6    1     {}  'sim'      'Blaine 2026-11-28' 'Seed of the Swerling RCS draws (the Randomize button draws a new one)'
 'swerling'     ''      0            0      4      1     {}  'sim'      'spec (GetParams sim.swerling_type = 2)' 'Swerling model 0-4; one RCS draw per CPI (ref/utils/calcPdPfa convention)'
 'eclipseOn'    ''      true         []     []     []    {}  'sim'      'ref GenerateDataCube drops samples during transmit' 'Blank the receiver while the pulse is transmitted'
 'fastTimeDop'  ''      false        []     []     []    {}  'sim'      'GetParams sim.fast_time_dop_shift' 'Apply the Doppler shift within each pulse too (range-Doppler coupling)'

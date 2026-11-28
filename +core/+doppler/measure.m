@@ -50,6 +50,7 @@ for k = 1:K
     if sp.dfOn, e = e + 10*log10(sp.dfGain); end
     m(k).expected_db = e;
     m(k).gateRows = rows;  m(k).gateCols = cols;
+    m(k).peakRow = pr;  m(k).peakCol = pc;            % map indices of the peak (1-based)
 end
 end
 

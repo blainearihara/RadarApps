@@ -72,3 +72,12 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Findings on `ref/GenerateDataCube.m` and `SwerlingFactor.m` in [[generate-datacube]].
 - Open: the GetParams default target is −5 dB after PC + DF per channel (below the noise); ask
   Blaine before M2.
+
+## [2026-11-28] session | App 4 M2: layout, DopplerFilterExplorer, smoke test
+- Blaine after M1: 20 channels (slider), RCS adjustable (default 30 dBsm), max/mean toggle,
+  Swerling dropdown + Randomize, confirmed Claude's M1 choices ([[doppler-filter-app]]).
+- New `+ui/SignalChainAppBase` ([[signal-chain-app-base]]) and `apps/DopplerFilterExplorer.m`;
+  `DopplerAppSmokeTest` (7); 108/108 pass in 104 s.
+- Lessons: noise RandStream mrg32k3a → threefry (161 → 16 ms); 3-D minor grid ~50 ms a frame;
+  hidden uifigure needs a warm-up exportapp ([[matlab-mcp]], [[ui-style]]).
+- Left: update rate 240 ms at 20 channels; M3 (cuts, table, presets), M4 (script, README, guide).

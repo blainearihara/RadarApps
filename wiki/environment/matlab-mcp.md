@@ -16,6 +16,8 @@ Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MAT
   figures lost). On 2026-11-27 a 131 s `runTests` call completed — the limit seems gone, but for
   long jobs still prefer scripts that log progressively to `out/*.txt`.
 - **Variables and figures may not survive between calls.** Each call should `cd` and `setupPaths`.
+  Seen 2026-11-28: an app handle made in one call was already deleted in the next — build, drive
+  and close an app inside one call.
 - **Companion scripts start with `clear`**: they wipe the caller's variables, including loop
   variables (two failed attempts on 2026-11-27). Run one script per call, inline names only.
 - **MATLAB can keep running an old copy of a script edited from the shell** (the error shows the new
@@ -33,3 +35,8 @@ Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MAT
 - Play animations use a MATLAB timer (fixedSpacing 30 ms, BusyMode drop); `app.close()` deletes it.
 - When MATLAB is unavailable, core math can be checked in Octave in Claude's workspace (done for
   FFT Explorer), but MATLAB is the reference — rerun there.
+- **Hidden uifigures are laid out at their first `exportapp`, after the axes were captured** (the
+  first snapshot shows clipped axes). `ui.SignalChainAppBase.snapshot` exports once to a scratch
+  file first (2026-11-28).
+- **RandStream speed** (2 x 4 M randn, 2026-11-28): mrg32k3a 161 ms, dsfmt19937 36, twister 27,
+  threefry 16, philox 16. The scene noise uses threefry.

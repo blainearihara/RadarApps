@@ -1,0 +1,760 @@
+classdef DopplerFilterExplorer < ui.SignalChainAppBase
+    %DOPPLERFILTEREXPLORER  Doppler filtering of an IQ datacube made by a target motion model.
+    %
+    %   app = DopplerFilterExplorer();                 % open the window
+    %   app = DopplerFilterExplorer('Visible','off');  % headless (tests, scripts)
+    %
+    %   An ownship and targets move in East-North-Up (states set at t = 0). The scene-time
+    %   slider moves them to t0, where one CPI starts. Pulse by pulse across the CPI the motion
+    %   model gives each target's range, range rate and angle, which build the baseband IQ
+    %   datacube [range sample x pulse x channel]. Pulse compression (fast time) and Doppler
+    %   filtering (slow time) can each be switched off to see what the other one does.
+    %
+    %   Layout (ui.SignalChainAppBase)
+    %     top      carrier fc and wavelength, scene time t0, stage switches, max / mean over
+    %              channels, Reset
+    %     left     Waveform | Signal processing | Kinematics | Simulation & antenna
+    %     middle   scenario (3-D ENU, km) | range x range-rate map (dB, noise = 0 dB)
+    %     bottom   tabs: range cut (matched-filter response) | Doppler cut (filter response)
+    %
+    %   Public API (besides setParam / setParams / snapshot / close):
+    %     app.setTarget(k, name, value)   one field of target k (core.scene.targetSchema)
+    %     app.addTarget()                 a new target in the beam, 5 km beyond the selected one
+    %     app.removeTarget(k)             app.selectTarget(k)
+    %     app.setSceneView(v)             'Scene' | 'Ownship' | 'Target k'
+    %     app.showTab(name)               'range' | 'doppler'
+    %     app.randomizeRcs()              new Swerling draw;  app.newNoise()
+    %     r = app.result()                the cached stages (cfg, truth, X, Y, Z, P, meas, ...)
+    %     ms = app.timeParamUpdates(name, values)   ms per update including rendering
+
+    properties (SetAccess = private)
+        Sel = 1                 % selected target (0 = none)
+        SceneView = 'Scene'
+        Nat = struct()          % natural axis limits (to keep the user's zoom)
+        LegN = -1               % number of targets in the scene legend
+        Timing = struct('total', 0)
+    end
+
+    properties (Constant, Access = private)
+        colOwn = [0.85 0.33 0.10]
+        colTgt = [0.00 0.45 0.74; 0.47 0.67 0.19; 0.49 0.18 0.56; 0.30 0.75 0.93; ...
+                  0.64 0.08 0.18; 0.93 0.69 0.13; 0.40 0.40 0.40; 0.55 0.35 0.15]
+        maxT = 8
+        tSpan = 30              % s, end of the scene-time slider
+    end
+
+    methods
+        function app = DopplerFilterExplorer(varargin)
+            vis = 'on';
+            for k = 1:2:numel(varargin)
+                if strcmpi(varargin{k}, 'Visible'), vis = varargin{k+1}; end
+            end
+            app.Headless = strcmpi(vis, 'off');
+            app.P = core.doppler.defaultParams();
+            app.buildUI(vis);
+            app.applyParams(app.P, {'all'});
+        end
+
+        function setTarget(app, k, name, value)
+            T = app.P.targets;
+            if k < 1 || k > numel(T), error('doppler:badParam', 'No target %d', k); end
+            T(k).(name) = value;
+            app.Sel = k;
+            app.setParams(struct('targets', T));
+        end
+
+        function addTarget(app)
+            T = app.P.targets;
+            if numel(T) >= DopplerFilterExplorer.maxT, return, end
+            if isempty(T)
+                t = core.scene.makeTarget();
+            else
+                t = T(max(app.Sel, 1));                    % same kinematics, in the beam centre
+                t.azOffset_deg = 0;
+                t.range_m = t.range_m + 5e3;
+            end
+            app.Sel = numel(T) + 1;
+            app.setParams(struct('targets', [T; t]));
+        end
+
+        function removeTarget(app, k)
+            T = app.P.targets;
+            if nargin < 2, k = app.Sel; end
+            if isempty(T) || k < 1 || k > numel(T), return, end
+            T(k) = [];
+            app.Sel = min(app.Sel, numel(T));
+            app.setParams(struct('targets', T));
+        end
+
+        function selectTarget(app, k)
+            app.Sel = min(max(round(k), 1), numel(app.P.targets));
+            app.syncControls();
+            app.redraw(4);
+        end
+
+        function setSceneView(app, v)
+            app.SceneView = v;
+            app.C.sceneView.Value = v;
+            app.drawScene();
+        end
+
+        function showTab(app, name)
+            switch lower(name)
+                case 'range',   app.L.bottom.SelectedTab = app.H.tabRange;
+                case 'doppler', app.L.bottom.SelectedTab = app.H.tabDop;
+                otherwise, error('doppler:badParam', 'Unknown tab "%s"', name);
+            end
+        end
+
+        function randomizeRcs(app)
+            app.setParam('rcsSeed', randi(1e6));
+        end
+
+        function newNoise(app)
+            app.setParam('seed', mod(app.P.seed, 1e6) + 1);
+        end
+
+        function r = result(app)
+            r = app.Cache;
+        end
+
+        function ms = timeParamUpdates(app, name, values)
+            drawnow;
+            t = tic;
+            if ~iscell(values), values = num2cell(values); end
+            for k = 1:numel(values)
+                app.setParam(name, values{k});
+                drawnow;
+            end
+            ms = 1e3 * toc(t) / numel(values);
+        end
+    end
+
+    % ====================================================================== recompute
+    methods (Access = protected)
+        function applyParams(app, newP, changed)
+            try
+                cfg = core.doppler.config(newP);
+            catch ME
+                app.Shown = struct();          % put every control back at the accepted value
+                app.syncControls();
+                app.reportError(ME);
+                return
+            end
+            level = app.levelOf(changed, newP);
+            c = app.Cache;
+            tAll = tic;  tm = struct('cube', 0, 'pc', 0, 'df', 0, 'map', 0);
+            if level <= 1
+                t = tic;
+                c.sc = core.scene.trajectory(cfg);
+                [c.X, c.gen] = core.scene.dataCube(cfg, c.sc);
+                c.truth = core.scene.truth(cfg, c.sc, c.gen);
+                tm.cube = 1e3 * toc(t);
+            end
+            if level <= 2
+                t = tic;
+                if cfg.sp.pcOn, c.Y = core.doppler.pulseCompress(c.X, cfg.wave.wf.s_ref); else, c.Y = c.X; end
+                tm.pc = 1e3 * toc(t);
+            end
+            if level <= 3
+                t = tic;
+                if cfg.sp.dfOn, c.Z = core.doppler.dopplerFilter(c.Y, cfg.sp.w, cfg.sp.nfft); else, c.Z = c.Y; end
+                tm.df = 1e3 * toc(t);
+            end
+            t = tic;
+            c.P = core.doppler.combineChannels(c.Z, cfg.sp.chanView, cfg.sp.chanSel);
+            c.meas = core.doppler.measure(cfg, c.P, c.truth);
+            tm.map = 1e3 * toc(t);
+            c.cfg = cfg;
+            app.Cache = c;
+            app.P = cfg.p;
+            K = numel(app.P.targets);
+            app.Sel = min(max(app.Sel, double(K > 0)), K);
+            tm.compute = 1e3 * toc(tAll);
+            app.syncControls();
+            app.refreshEnable();
+            t = tic;
+            app.redraw(level);
+            tm.draw = 1e3 * toc(t);
+            tm.total = tm.compute + tm.draw;
+            tm.level = level;
+            app.Timing = tm;
+            app.drawStatus();
+        end
+
+        function level = levelOf(app, changed, newP)
+            % 1 = everything (scene, cube), 2 = from pulse compression, 3 = from Doppler
+            % filtering, 4 = map and display only.
+            if ~isfield(app.Cache, 'X') || any(strcmp(changed, 'all')), level = 1; return, end
+            level = 4;
+            for k = 1:numel(changed)
+                switch changed{k}
+                    case {'chanView', 'chanSel', 'distUnit'}, lv = 4;
+                    case {'dfOn', 'dfTaper', 'dopFftStep'},   lv = 3;
+                    case {'pcOn', 'pcTaper'}
+                        if strcmp(newP.pcTaperPlacement, 'rx') && strcmp(app.P.pcTaperPlacement, 'rx')
+                            lv = 2;               % the transmitted pulse is unchanged
+                        else
+                            lv = 1;
+                        end
+                    otherwise, lv = 1;
+                end
+                level = min(level, lv);
+            end
+        end
+
+        function updateLag(~)
+        end
+
+        function lag = clampLag(~, lag)
+        end
+
+        function S = schemaRows(~, isTarget)
+            if isTarget, S = core.scene.targetSchema(); else, S = core.doppler.paramSchema(); end
+        end
+
+        function k = selectedTarget(app)
+            k = app.Sel;
+        end
+
+        function onControl(app, key, v, ~)
+            if startsWith(key, 't_')
+                if app.Sel > 0, app.setTarget(app.Sel, key(3:end), v); end
+                return
+            end
+            switch key
+                case 'numElem'                 % keep the channels an exact divisor of the elements
+                    v = round(v);  d = divs(v);
+                    app.setParams(struct('numElem', v, 'numChan', max(d(d <= app.P.numChan))));
+                case 'numChan'
+                    d = divs(app.P.numElem);
+                    [~, i] = min(abs(d - v));
+                    app.setParams(struct('numChan', d(i)));
+                case 'lambda'
+                    app.setParam('fc_hz', 299792458 / v);
+                otherwise
+                    app.setParam(key, v);
+            end
+        end
+
+        function refreshEnable(app)
+            p = app.P;
+            nl = strcmp(p.modulation, 'NLFM');  pcode = strcmp(p.modulation, 'PhaseCode');
+            app.setEnable({'nlfm_a', 'nlfm_g'}, nl);
+            app.setEnable({'chirpDir'}, any(strcmp(p.modulation, {'LFM', 'NLFM'})));
+            app.setEnable({'code', 'codeLen'}, pcode);
+            app.setEnable({'duty'}, ~pcode);
+            app.setEnable({'pcTaper', 'pcTaperPlacement'}, p.pcOn);
+            app.setEnable({'dfTaper', 'dopFftStep'}, p.dfOn);
+            K = numel(p.targets);
+            ui.SignalChainAppBase.sset(app.C.addBtn, 'Enable', K < DopplerFilterExplorer.maxT);
+            ui.SignalChainAppBase.sset(app.C.remBtn, 'Enable', K > 0);
+            items = arrayfun(@(k) sprintf('Target %d', k), 1:K, 'UniformOutput', false);
+            if K == 0, items = {'(no targets)'}; end
+            if ~isequal(app.C.tgtSel.Items, items)
+                set(app.C.tgtSel, 'Items', items, 'ItemsData', num2cell(1:max(K, 1)));
+            end
+            ui.SignalChainAppBase.sset(app.C.tgtSel, 'Value', max(app.Sel, 1), 'Enable', K > 0);
+            vitems = [{'Scene', 'Ownship'}, arrayfun(@(k) sprintf('Target %d', k), 1:K, 'UniformOutput', false)];
+            if ~any(strcmp(app.SceneView, vitems)), app.SceneView = 'Scene'; end
+            if ~isequal(app.C.sceneView.Items, vitems), app.C.sceneView.Items = vitems; end
+            ui.SignalChainAppBase.sset(app.C.sceneView, 'Value', app.SceneView);
+            if strcmp(p.chanView, 'mean'), sel = app.C.viewMean; else, sel = app.C.viewMax; end
+            if app.C.viewGroup.SelectedObject ~= sel, app.C.viewGroup.SelectedObject = sel; end
+            ui.SignalChainAppBase.sset(app.C.lambda, 'Value', 299792458 / p.fc_hz);
+            % range slider in the display unit
+            s = app.Spec.t_range_m;  du = app.distU();
+            if s.scale ~= du
+                s.scale = du;  s.lim = [0.1 400] * 1000 / du;
+                s.sl.Limits = s.lim;  s.sl.MajorTicks = s.lim;
+                s.sl.MajorTickLabels = arrayfun(@(v) sprintf('%.0f', v), s.lim, 'UniformOutput', false);
+                s.ed.Limits = [0.1 1000] * 1000 / du;
+                s.lbl.Text = sprintf('Range at t = 0 (%s)', p.distUnit);
+                app.Spec.t_range_m = s;
+                if isfield(app.Shown, 't_range_m'), app.Shown = rmfield(app.Shown, 't_range_m'); end
+                app.syncControls();
+            end
+        end
+
+        function d = distU(app)
+            if strcmp(app.P.distUnit, 'nmi'), d = 1852; else, d = 1000; end
+        end
+    end
+
+    % ====================================================================== drawing
+    methods (Access = private)
+        function redraw(app, level)
+            if level <= 1, app.drawScene(); end
+            app.drawMap();
+            app.drawCuts();
+            app.drawReadouts();
+        end
+
+        function drawScene(app)
+            cfg = app.Cache.cfg;  H = app.H;  ax = H.scene;
+            t0 = cfg.sim.t0_s;  K = numel(cfg.tgt);
+            objs = [{cfg.own}, num2cell(cfg.tgt(:).')];
+            if ~isfield(app.Nat, 'sceneKey') || ~isequal(app.Nat.sceneKey, app.sceneKey(cfg))
+                app.Nat.sceneKey = app.sceneKey(cfg);
+                app.Nat.scene = DopplerFilterExplorer.sceneLimits(objs, DopplerFilterExplorer.tSpan);
+            end
+            lim = app.Nat.scene;
+            [hw, ctr] = app.viewBox(cfg, objs, t0);
+            if isempty(hw), xl = lim(1,:); yl = lim(2,:); zl = lim(3,:);
+            else, xl = ctr(1) + [-hw hw]; yl = ctr(2) + [-hw hw]; zl = max(ctr(3) + [-hw hw], [0 2*hw]); end
+            if isempty(hw), arrow = 0.07 * max(diff(xl), diff(yl)); else, arrow = 0.4 * hw; end
+            tt = unique([0:0.2:t0, t0]).';
+            po = core.scene.propagate(cfg.own, t0) / 1e3;
+            for o = 1:1 + DopplerFilterExplorer.maxT
+                on = o <= 1 + K;
+                hs = [H.trk(o), H.cpi(o), H.mk(o), H.vel(o), H.drop(o)];
+                if o > 1, hs = [hs, H.los(o)]; end %#ok<AGROW>
+                set(hs, 'Visible', on);
+                if ~on, continue, end
+                obj = objs{o};  col = app.objColor(o);
+                pos = core.scene.propagate(obj, tt) / 1e3;
+                [p1, v1] = core.scene.propagate(obj, t0);  p1 = p1 / 1e3;
+                cp = core.scene.propagate(obj, t0 + cfg.wave.t_pulse_s) / 1e3;
+                f = linspace(0, 1, size(pos, 1)).';
+                light = col + 0.8 * (1 - col);
+                set(H.trk(o), 'XData', pos(:,1), 'YData', pos(:,2), 'ZData', pos(:,3), ...
+                    'CData', (1 - f) .* light + f .* col);
+                set(H.cpi(o), 'XData', cp(:,1), 'YData', cp(:,2), 'ZData', cp(:,3));
+                set(H.mk(o), 'XData', p1(1), 'YData', p1(2), 'ZData', p1(3));
+                sp = norm(v1);  u = v1 / max(sp, eps) * arrow * (sp > 1e-3);
+                set(H.vel(o), 'XData', p1(1), 'YData', p1(2), 'ZData', p1(3), 'UData', u(1), 'VData', u(2), 'WData', u(3));
+                set(H.drop(o), 'XData', [p1(1) p1(1) NaN p1(1) p1(1) NaN p1(1) xl(1)], ...
+                    'YData', [p1(2) p1(2) NaN p1(2) yl(1) NaN p1(2) p1(2)], ...
+                    'ZData', [p1(3) zl(1) NaN zl(1) zl(1) NaN zl(1) zl(1)]);
+                if o > 1
+                    set(H.los(o), 'XData', [po(1) p1(1)], 'YData', [po(2) p1(2)], 'ZData', [po(3) p1(3)]);
+                end
+            end
+            % beam centre line from the ownship, as long as the farthest target (or 60 km)
+            [h, pt] = core.scene.attitude(cfg.own.vel0 + t0 * cfg.own.acc0, cfg.own.heading0_deg);
+            [ax_, ay_] = core.scene.bodyAxes(h, pt);
+            bdir = sind(cfg.ant.beamAz_deg) * ax_ + cosd(cfg.ant.beamAz_deg) * ay_;
+            Rb = 60;  if K > 0, Rb = 1.1 * max([cfg.tgt.range0_m]) / 1e3; end
+            set(H.beam, 'XData', po(1) + [0 Rb*bdir(1)], 'YData', po(2) + [0 Rb*bdir(2)], 'ZData', po(3) + [0 Rb*bdir(3)]);
+            ax.XLim = xl;  ax.YLim = yl;  ax.ZLim = zl;
+            if app.LegN ~= K
+                names = [{'Ownship'}, arrayfun(@(k) sprintf('Target %d', k), 1:K, 'UniformOutput', false), {'Beam centre'}];
+                legend(ax, [H.mk(1:1+K), H.beam], names, 'Location', 'northeast', 'AutoUpdate', 'off');
+                app.LegN = K;
+            end
+            ui.SignalChainAppBase.sset(H.sceneTxt, 'String', sprintf('t_0 = %.1f s (CPI start); tracks drawn from t = 0', t0));
+        end
+
+        function drawMap(app)
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.distU();
+            Pdb = 10*log10(max(c.P, 1e-30));
+            x = w.range_m / du;
+            if sp.dfOn
+                y = flipud(sp.rdot_mps);  img = Pdb(:, end:-1:1).';
+                ylab = 'Range rate (m/s, folded; + opening)';
+            else
+                y = (0:w.N-1).';  img = Pdb.';
+                ylab = 'Pulse n (slow time)';
+            end
+            set(H.img, 'XData', [x(1) x(end)], 'YData', [y(1) y(end)], 'CData', img);
+            lo = 5 * floor((median(Pdb(:)) - 3) / 5);  hi = 5 * ceil((max(max(Pdb(:)), lo + 15) + 1) / 5);
+            ui.SignalChainAppBase.sset(H.map, 'CLim', [lo hi]);       % 5 dB steps: fewer colorbar re-layouts
+            dy = (y(end) - y(1)) / max(numel(y) - 1, 1);
+            yl = [y(1) - dy/2, y(end) + dy/2];
+            xu = w.Runamb_m / du;
+            app.keepOrSetLimits(H.map, 'map', [0, 1.03 * xu], yl);
+            set(H.ecl, 'XData', [0 w.blank_m/du w.blank_m/du 0], 'YData', yl([1 1 2 2]), 'Visible', cfg.sim.eclipseOn);
+            set(H.runamb, 'XData', [xu xu], 'YData', yl);
+            set(H.runambTxt, 'Position', [xu, yl(2), 0], 'String', sprintf('R_{unamb} = %.1f %s ', xu, app.P.distUnit));
+            K = numel(c.truth);
+            for k = 1:DopplerFilterExplorer.maxT
+                on = k <= K;
+                set([H.truMk(k), H.measMk(k), H.tgtTxt(k)], 'Visible', on);
+                if ~on, continue, end
+                t = c.truth(k);  m = c.meas(k);
+                if sp.dfOn, yt = t.Rdot_fold_mps; ym = m.Rdot_mps; else, yt = (w.N-1)/2; ym = yt; end
+                set(H.truMk(k), 'XData', t.R_fold_m/du, 'YData', yt, 'LineWidth', 1.5 + (k == app.Sel));
+                set(H.measMk(k), 'XData', m.R_m/du, 'YData', ym);
+                set(H.tgtTxt(k), 'Position', [t.R_fold_m/du, yt, 0]);
+            end
+            ui.SignalChainAppBase.sset(H.map.XLabel, 'String', sprintf('Range (%s)', app.P.distUnit));
+            ui.SignalChainAppBase.sset(H.map.YLabel, 'String', ylab);
+            onoff = {'off', 'on'};
+            ui.SignalChainAppBase.sset(H.map.Title, 'String', sprintf('%s over %d channels   |   pulse compression %s, Doppler filtering %s', ...
+                upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}));
+        end
+
+        function drawCuts(app)
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.distU();
+            Pdb = 10*log10(max(c.P, 1e-30));
+            if app.Sel > 0
+                m = c.meas(app.Sel);  t = c.truth(app.Sel);  row = m.peakRow;  col = m.peakCol;
+                lbl = sprintf('Target %d', app.Sel);
+            else
+                [~, i] = max(c.P(:));  [row, col] = ind2sub(size(c.P), i);  t = [];  lbl = 'map peak';
+            end
+            % range cut through the target's Doppler bin (or pulse): the matched-filter response
+            x = w.range_m / du;
+            set(H.rcLine, 'XData', x, 'YData', Pdb(:, col));
+            if sp.dfOn
+                yv = sp.fd_hz(col);  sl = sprintf('Doppler bin f_d = %+.1f Hz (%+.2f m/s)', yv, sp.rdot_mps(col));
+            else
+                sl = sprintf('pulse n = %d', col - 1);
+            end
+            if sp.pcOn, what = 'matched-filter output'; else, what = 'raw echo (no pulse compression)'; end
+            ui.SignalChainAppBase.sset(H.rcTxt, 'String', sprintf('%s through %s at %s', what, lbl, sl));
+            ui.SignalChainAppBase.sset(H.rc.XLabel, 'String', sprintf('Range (%s)', app.P.distUnit));
+            app.keepOrSetLimits(H.rc, 'rc', [0 w.Runamb_m/du], DopplerFilterExplorer.dbLim(Pdb(:, col)));
+            % Doppler cut through the target's range sample: the Doppler filter response
+            if sp.dfOn, xd = sp.rdot_mps; xlab = 'Range rate (m/s, folded; + opening)';
+            else, xd = (0:w.N-1).'; xlab = 'Pulse n (slow time)'; end
+            set(H.dcLine, 'XData', xd, 'YData', Pdb(row, :));
+            if sp.dfOn, what = 'Doppler filter bank output'; else, what = 'slow-time samples (no Doppler filtering)'; end
+            ui.SignalChainAppBase.sset(H.dcTxt, 'String', sprintf('%s through %s at range %.2f %s', what, lbl, x(row), app.P.distUnit));
+            ui.SignalChainAppBase.sset(H.dc.XLabel, 'String', xlab);
+            app.keepOrSetLimits(H.dc, 'dc', sort([xd(1) xd(end)]), DopplerFilterExplorer.dbLim(Pdb(row, :)));
+            if isempty(t)
+                set([H.rcTru, H.dcTru], 'Visible', 'off');
+            else
+                set(H.rcTru, 'XData', t.R_fold_m/du * [1 1], 'YData', H.rc.YLim, 'Visible', 'on');
+                if sp.dfOn
+                    set(H.dcTru, 'XData', t.Rdot_fold_mps * [1 1], 'YData', H.dc.YLim, 'Visible', 'on');
+                else
+                    set(H.dcTru, 'Visible', 'off');
+                end
+            end
+        end
+
+        function drawReadouts(app)
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  du = app.distU();  U = app.P.distUnit;
+            app.C.roWave.Text = sprintf([ ...
+                'λ = %.4f m   PRF = %.2f Hz (whole samples per PRI)   PRI = %.3f ms\n', ...
+                'N = %d pulses, CPI = %.1f ms   T = %.1f µs (%d samples), duty %.1f %%\n', ...
+                'fs = %.3g MHz, range bin %.1f m, resolution %.1f m\n', ...
+                'Unambiguous range %.1f %s   eclipse 0 – %.1f %s\n', ...
+                'Pulse: %s'], w.lambda_m, w.prf_hz, 1e3*w.pri_s, w.N, 1e3*w.cpi_s, 1e6*w.T_s, w.N_T, ...
+                100*w.duty, w.fs_hz/1e6, w.rngBin_m, w.rngRes_m, w.Runamb_m/du, U, w.blank_m/du, U, w.wf.label);
+            stops = {'N (no padding)', 'next power of 2', '2 x 2^k', '4 x 2^k', '8 x 2^k'};
+            app.C.roProc.Text = sprintf([ ...
+                'Pulse compression gain vs matched: %.2f dB (taper %s, %s)\n', ...
+                'Doppler FFT: %d points (%s) for N = %d pulses\n', ...
+                'Doppler resolution PRF/N = %.2f Hz = %.2f m/s; bin spacing %.2f Hz\n', ...
+                'Unambiguous range rate ±%.1f m/s (blind speed %.1f m/s)\n', ...
+                'Doppler gain (Σw)²/Σw² = %.2f dB (10 log N = %.2f)'], ...
+                10*log10(w.pcGain), app.P.pcTaper, app.P.pcTaperPlacement, sp.nfft, stops{app.P.dopFftStep + 1}, ...
+                w.N, sp.dopRes_hz, sp.rdotRes_mps, w.prf_hz/sp.nfft, sp.rdotAmb_mps/2, sp.rdotAmb_mps, ...
+                10*log10(sp.dfGain), 10*log10(w.N));
+            [po, vo] = core.scene.propagate(cfg.own, cfg.sim.t0_s);
+            [h, pt] = core.scene.attitude(vo, cfg.own.heading0_deg);
+            app.C.roOwn.Text = sprintf('At t0: ENU (%.2f, %.2f, %.2f) km, speed %.1f m/s, heading %.1f°, pitch %.1f°', ...
+                po/1e3, norm(vo), h, pt);
+            if app.Sel == 0
+                app.C.roTgt.Text = 'No targets: the cube holds noise only. Add one with "Add".';
+                return
+            end
+            k = app.Sel;  t = c.truth(k);  m = c.meas(k);
+            kin0 = c.sc.tgt(k).kin;
+            app.C.roTgt.Text = sprintf([ ...
+                'Target %d at t0 = %.1f s: R %.3f %s, Ṙ %+.2f m/s, az %.2f°, el %.2f°\n', ...
+                'At CPI centre (t0 + %.1f ms): R %.3f %s, Ṙ %+.2f m/s, R̈ %+.2f m/s²\n', ...
+                'f_d = %+.1f Hz → folded %+.2f Hz (%+d PRF), Ṙ folded %+.2f m/s\n', ...
+                'Range folds %d time(s); %.0f %% of the echo eclipsed\n', ...
+                'SNR per channel per pulse %.2f dB (Swerling factor %.2f)\n', ...
+                'Peak %.2f dB, expected on a bin centre %.2f dB\n', ...
+                'Errors: range %+.2f m (%+.3f bins), Ṙ %+.3f m/s (%+.3f bins)'], ...
+                k, cfg.sim.t0_s, kin0.R_m(1)/du, U, kin0.Rdot_mps(1), kin0.az_deg(1), kin0.el_deg(1), ...
+                1e3*(t.tc_s - cfg.sim.t0_s), t.R_c_m/du, U, t.Rdot_c_mps, t.Rddot_c_mps2, ...
+                t.fd_c_hz, t.fd_fold_hz, t.dopAmb, t.Rdot_fold_mps, t.rangeAmb, 100*t.eclFrac, ...
+                t.snrCh_c_db, t.swFactor, m.peak_db, m.expected_db, m.errR_m, m.errR_bins, m.errRdot_mps, m.errD_bins);
+        end
+
+        function drawStatus(app)
+            tm = app.Timing;  lv = {'full recompute', 'from pulse compression', 'from Doppler filtering', 'map only'};
+            app.C.status.Text = sprintf('Update %.0f ms (%s): cube %.0f, PC %.0f, DF %.0f, map %.0f, drawing %.0f ms', ...
+                tm.total, lv{tm.level}, tm.cube, tm.pc, tm.df, tm.map, tm.draw);
+        end
+
+        function keepOrSetLimits(app, ax, key, natX, natY)
+            % Keep the user's zoom while the natural window is unchanged.
+            zoomed = false;
+            if isfield(app.Nat, key)
+                old = app.Nat.(key);
+                if isequal(old.x, natX) && isequal(old.y, natY)
+                    zoomed = any(abs(ax.XLim - natX) > 1e-9 * max(1, max(abs(natX)))) || ...
+                        any(abs(ax.YLim - natY) > 1e-9 * max(1, max(abs(natY))));
+                end
+            end
+            if ~zoomed, ax.XLim = natX;  ax.YLim = natY; end
+            app.Nat.(key) = struct('x', natX, 'y', natY);
+        end
+
+        function resetZoom(app)
+            for key = {'map', 'rc', 'dc'}
+                if isfield(app.Nat, key{1})
+                    n = app.Nat.(key{1});  ax = app.H.(key{1});
+                    ax.XLim = n.x;  ax.YLim = n.y;
+                end
+            end
+            app.drawScene();
+        end
+
+        function [hw, ctr] = viewBox(app, cfg, objs, t0)
+            % Zoomed scene views: a box around the chosen object at t0, big enough for its CPI track
+            hw = [];  ctr = [];
+            if strcmp(app.SceneView, 'Scene'), return, end
+            if strcmp(app.SceneView, 'Ownship'), o = 1; else, o = 1 + sscanf(app.SceneView, 'Target %d'); end
+            if o > numel(objs), return, end
+            [p, v] = core.scene.propagate(objs{o}, t0);
+            ctr = p / 1e3;
+            hw = max(0.25, 1.5 * norm(v) * cfg.wave.cpi_s / 1e3);
+        end
+
+        function col = objColor(~, o)
+            if o == 1, col = DopplerFilterExplorer.colOwn; else, col = DopplerFilterExplorer.colTgt(o-1, :); end
+        end
+
+        function k = sceneKey(~, cfg)
+            k = {cfg.own, cfg.tgt};
+        end
+    end
+
+    % ====================================================================== UI build
+    methods (Access = private)
+        function buildUI(app, vis)
+            app.buildFrame('Doppler Filter Explorer (IQ datacube from a target motion model)', vis);
+            c = 299792458;
+
+            % ---------------- top bar
+            T = app.L.top;
+            T.RowHeight = {'1x'};
+            T.ColumnWidth = {380, 120, 330, 175, 250, '1x', 90};
+            T.ColumnSpacing = 14;
+            g = DopplerFilterExplorer.cell3(T);
+            app.addSlider(g, 'fc_hz', 'Centre frequency f_c (MHz)', struct('scale', 1e6, 'fmt', '%.0f', ...
+                'lim', [100 12000], 'box', [100 12000]));
+            g = uigridlayout(T, [2 1], 'RowHeight', {16, 26}, 'Padding', [0 4 0 0], 'RowSpacing', 2);
+            uilabel(g, 'Text', 'Wavelength λ (m)', 'FontSize', 11, 'Tooltip', 'λ = c / f_c; type a wavelength to set f_c');
+            app.C.lambda = uieditfield(g, 'numeric', 'Limits', [c/12e9 c/100e6], 'ValueDisplayFormat', '%.4f', ...
+                'ValueChangedFcn', @(h, ~) app.onControl('lambda', h.Value, false));
+            g = DopplerFilterExplorer.cell3(T);
+            app.addSlider(g, 't0_s', 'Scene time t_0: the CPI starts here (s)', struct('fmt', '%.1f'));
+            g = DopplerFilterExplorer.cell3(T);
+            app.addCheck(g, 'pcOn', 'Pulse compression (fast time)');
+            app.addCheck(g, 'dfOn', 'Doppler filtering (slow time)');
+            bg = uibuttongroup(T, 'Title', 'Combine channels', 'FontSize', 10, ...
+                'SelectionChangedFcn', @(~, e) app.onControl('chanView', e.NewValue.UserData, false));
+            app.C.viewMax = uitogglebutton(bg, 'Text', 'Max over channels', 'Position', [6 6 115 24], 'UserData', 'max', ...
+                'Tooltip', 'Largest power of the channels in each cell (pre-beamforming); raises the noise floor');
+            app.C.viewMean = uitogglebutton(bg, 'Text', 'Mean over channels', 'Position', [125 6 118 24], 'UserData', 'mean', ...
+                'Tooltip', 'Average power of the channels (noncoherent); noise floor stays at 0 dB and smooths');
+            app.C.viewGroup = bg;
+            app.C.status = uilabel(T, 'Text', '', 'FontSize', 10, 'FontColor', [0.35 0.35 0.35], 'WordWrap', 'on');
+            app.C.reset = uibutton(T, 'Text', 'Reset all', 'ButtonPushedFcn', @(~, ~) app.onReset(), ...
+                'Tooltip', 'Back to the default scenario (GetParams look 1, narwal_acc geometry)');
+
+            % ---------------- left: Waveform
+            G = app.addSection('Waveform', true);
+            app.addSlider(G, 'prf_hz', 'PRF (Hz)', struct('fmt', '%.0f', 'lim', [200 5000]));
+            app.addSlider(G, 'cpi_s', 'CPI (ms): sets the number of pulses N', struct('scale', 1e-3, 'fmt', '%.0f', 'lim', [5 1000]));
+            app.addSlider(G, 'duty', 'Duty cycle (%): pulse width T = duty x PRI', struct('scale', 0.01, 'fmt', '%.0f', 'lim', [1 40]));
+            app.addSlider(G, 'bw_hz', 'Bandwidth B (MHz)', struct('scale', 1e6, 'fmt', '%.2f', 'lim', [0.05 20]));
+            app.addSlider(G, 'osf', 'Oversampling f_s / B', struct('fmt', '%.0f'));
+            S = core.doppler.paramSchema();  ch = @(n) S(strcmp({S.name}, n)).choices;
+            app.addDropdown(G, 'modulation', 'Modulation', {'Rectangular', 'LFM', 'Tangent NLFM', 'Phase code'}, ch('modulation'));
+            app.addDropdown(G, 'chirpDir', 'Chirp direction', {'Up', 'Down'}, ch('chirpDir'));
+            app.addSlider(G, 'nlfm_a', 'NLFM mix a (0 = LFM)', struct('fmt', '%.2f'));
+            app.addSlider(G, 'nlfm_g', 'NLFM steepness g', struct('fmt', '%.2f'));
+            app.addDropdown(G, 'code', 'Phase code', ch('code'), ch('code'));
+            app.addSlider(G, 'codeLen', 'Code length (chips)', struct('fmt', '%.0f'));
+            app.C.roWave = app.addReadout(G, 5);
+
+            % ---------------- left: Signal processing
+            G = app.addSection('Signal processing', true);
+            wins = ch('pcTaper');
+            app.addSubhead(G, 'Pulse compression (fast time)');
+            app.addDropdown(G, 'pcTaper', 'Range taper', wins, wins);
+            app.addDropdown(G, 'pcTaperPlacement', 'Taper on', {'Receive filter (mismatched)', 'Transmit pulse (matched)'}, ch('pcTaperPlacement'));
+            app.addSubhead(G, 'Doppler filtering (slow time)');
+            app.addDropdown(G, 'dfTaper', 'Doppler taper', wins, wins);
+            sl = app.addSlider(G, 'dopFftStep', 'Doppler FFT size (zero padding)', struct('fmt', '%.0f'));
+            sl.MajorTicks = 0:4;  sl.MajorTickLabels = {'N', '2^k', '2x', '4x', '8x'};
+            app.C.roProc = app.addReadout(G, 5);
+
+            % ---------------- left: Kinematics
+            G = app.addSection('Kinematics', true);
+            app.addSubhead(G, 'Ownship (state at t = 0; the nose follows the velocity)');
+            km = struct('scale', 1e3, 'fmt', '%.1f');
+            app.addSlider(G, 'ownE_m', 'East (km)', setf(km, 'lim', [-300 300]));
+            app.addSlider(G, 'ownN_m', 'North (km)', setf(km, 'lim', [-300 300]));
+            app.addSlider(G, 'ownU_m', 'Up (km)', setf(km, 'lim', [0 30]));
+            vel = struct('fmt', '%.0f', 'lim', [-1000 1000]);
+            app.addSlider(G, 'ownVE_mps', 'Velocity East (m/s)', vel);
+            app.addSlider(G, 'ownVN_mps', 'Velocity North (m/s)', vel);
+            app.addSlider(G, 'ownVU_mps', 'Velocity Up (m/s)', setf(vel, 'lim', [-300 300]));
+            acc = struct('fmt', '%.1f', 'lim', [-50 50]);
+            app.addSlider(G, 'ownAE_mps2', 'Acceleration East (m/s²)', acc);
+            app.addSlider(G, 'ownAN_mps2', 'Acceleration North (m/s²)', acc);
+            app.addSlider(G, 'ownAU_mps2', 'Acceleration Up (m/s²)', acc);
+            app.C.roOwn = app.addReadout(G, 2);
+            app.addSlider(G, 'beamAz_deg', 'Beam azimuth from the nose (°)', struct('fmt', '%.1f'));
+            app.addSubhead(G, 'Targets (state at t = 0, placed relative to the beam)');
+            gr = app.addRowGrid(G, {'1x', 70, 70});
+            app.C.tgtSel = uidropdown(gr, 'Items', {'Target 1'}, 'ItemsData', {1}, ...
+                'ValueChangedFcn', @(h, ~) app.selectTarget(h.Value), 'Tooltip', 'Target whose settings the sliders show');
+            app.C.addBtn = uibutton(gr, 'Text', 'Add', 'ButtonPushedFcn', @(~, ~) app.addTarget(), ...
+                'Tooltip', 'New target in the beam centre, 5 km beyond the selected one, same motion');
+            app.C.remBtn = uibutton(gr, 'Text', 'Remove', 'ButtonPushedFcn', @(~, ~) app.removeTarget(), ...
+                'Tooltip', 'Remove the selected target');
+            tg = @(o) setf(o, 'target', true);
+            app.addSlider(G, 'range_m', 'Range at t = 0 (km)', tg(struct('scale', 1e3, 'fmt', '%.1f', 'lim', [0.1 400], 'box', [0.1 1000])));
+            app.addSlider(G, 'azOffset_deg', 'Azimuth offset from the beam centre (°)', tg(struct('fmt', '%.1f', 'lim', [-10 10])));
+            app.addSlider(G, 'el_deg', 'Elevation (°)', tg(struct('fmt', '%.1f', 'lim', [-10 10])));
+            app.addSlider(G, 'vE_mps', 'Velocity East (m/s)', tg(vel));
+            app.addSlider(G, 'vN_mps', 'Velocity North (m/s)', tg(vel));
+            app.addSlider(G, 'vU_mps', 'Velocity Up (m/s)', tg(setf(vel, 'lim', [-300 300])));
+            app.addSlider(G, 'aE_mps2', 'Acceleration East (m/s²)', tg(acc));
+            app.addSlider(G, 'aN_mps2', 'Acceleration North (m/s²)', tg(acc));
+            app.addSlider(G, 'aU_mps2', 'Acceleration Up (m/s²)', tg(acc));
+            app.addSlider(G, 'rcs_dbsm', 'RCS (dBsm)', tg(struct('fmt', '%.1f', 'lim', [-20 50])));
+            app.C.roTgt = app.addReadout(G, 9);
+
+            % ---------------- left: Simulation & antenna
+            G = app.addSection('Simulation & antenna', false);
+            app.addDropdown(G, 'swerling', 'Swerling model', {'0 (nonfluctuating)', '1', '2', '3', '4'}, {0, 1, 2, 3, 4});
+            gr = app.addRowGrid(G, {'1x', '1x'});
+            uibutton(gr, 'Text', 'Randomize RCS draw', 'ButtonPushedFcn', @(~, ~) app.randomizeRcs(), ...
+                'Tooltip', 'New Swerling fluctuation draw (one per CPI); the noise stays the same');
+            uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
+                'Tooltip', 'New receiver-noise realization');
+            app.addCheck(G, 'noiseOn', 'Receiver noise (unit power per sample)');
+            app.addCheck(G, 'eclipseOn', 'Eclipsing: receiver off while transmitting');
+            app.addCheck(G, 'fastTimeDop', 'Doppler shift within each pulse (range-Doppler coupling)');
+            app.addSubhead(G, 'Antenna and range equation');
+            app.addSlider(G, 'numElem', 'Array elements', struct('fmt', '%.0f', 'lim', [2 128]));
+            app.addSlider(G, 'numChan', 'Receive channels (subarrays)', struct('fmt', '%.0f', 'lim', [1 64], ...
+                'tip', 'Receive channels = subarrays of elements/channels elements. More channels make every update slower.'));
+            app.addSlider(G, 'elemSpacing_m', 'Element spacing (m)', struct('fmt', '%.3f', 'lim', [0.05 2]));
+            app.addSlider(G, 'elemPower_w', 'Power per element (W)', struct('fmt', '%.0f', 'lim', [1 1000]));
+            app.addSlider(G, 'elemGain_db', 'Element gain (dB)', struct('fmt', '%.1f', 'lim', [-10 10]));
+            app.addSlider(G, 'noiseFigure_db', 'Noise figure (dB)', struct('fmt', '%.1f', 'lim', [0 15]));
+            app.addSlider(G, 'sysLoss_db', 'System losses (dB)', struct('fmt', '%.1f', 'lim', [0 20]));
+            app.addSlider(G, 'atmLoss_dbpkm', 'Atmospheric loss (dB/km, one way)', struct('fmt', '%.4f', 'lim', [0 0.02]));
+            app.addSubhead(G, 'Display');
+            app.addDropdown(G, 'distUnit', 'Distance unit', {'km', 'nmi'}, {'km', 'nmi'});
+
+            % ---------------- scenario
+            g = uigridlayout(app.L.scene, [2 3], 'RowHeight', {26, '1x'}, 'ColumnWidth', {50, 140, '1x'}, ...
+                'Padding', [4 4 4 4], 'RowSpacing', 2);
+            uilabel(g, 'Text', 'View', 'FontSize', 11);
+            app.C.sceneView = uidropdown(g, 'Items', {'Scene', 'Ownship'}, 'Value', 'Scene', ...
+                'ValueChangedFcn', @(h, ~) app.setSceneView(h.Value), ...
+                'Tooltip', 'Zoom on the ownship or a target to see its track across the CPI');
+            uibutton(g, 'Text', 'Reset zoom', 'ButtonPushedFcn', @(~, ~) app.resetZoom());
+            ax = uiaxes(g);  ax.Layout.Row = 2;  ax.Layout.Column = [1 3];
+            ui.SignalChainAppBase.styleAxes(ax);              % no minor grid: it costs ~50 ms a frame
+            view(ax, -20, 45);
+            xlabel(ax, 'East (km)');  ylabel(ax, 'North (km)');  zlabel(ax, 'Up (km)');
+            H.scene = ax;
+            n = 1 + DopplerFilterExplorer.maxT;
+            for o = 1:n
+                col = app.objColor(o);
+                H.trk(o)  = scatter3(ax, NaN, NaN, NaN, 10, col, 'filled', 'HandleVisibility', 'off');
+                H.cpi(o)  = plot3(ax, NaN, NaN, NaN, '-', 'Color', col, 'LineWidth', 3, 'HandleVisibility', 'off');
+                H.drop(o) = plot3(ax, NaN, NaN, NaN, '--', 'Color', [0.45 0.45 0.45], 'LineWidth', 1, 'HandleVisibility', 'off');
+                H.vel(o)  = quiver3(ax, NaN, NaN, NaN, NaN, NaN, NaN, 0, 'Color', col, 'LineWidth', 1.5, ...
+                    'MaxHeadSize', 0.6, 'HandleVisibility', 'off');
+                H.mk(o)   = plot3(ax, NaN, NaN, NaN, 'o', 'MarkerSize', 8, 'Color', 'k', 'MarkerFaceColor', col, 'LineWidth', 1.5);
+                H.los(o)  = plot3(ax, NaN, NaN, NaN, ':', 'Color', col, 'LineWidth', 1, 'HandleVisibility', 'off');
+            end
+            H.beam = plot3(ax, NaN, NaN, NaN, '-.', 'Color', [0.2 0.2 0.2], 'LineWidth', 1);
+            H.sceneTxt = text(ax, 0.02, 0.97, '', 'Units', 'normalized', 'FontSize', 10, 'FontWeight', 'bold', ...
+                'VerticalAlignment', 'top');
+
+            % ---------------- map
+            g = uigridlayout(app.L.map, [1 1], 'Padding', [4 4 4 4]);
+            ax = uiaxes(g);
+            ui.SignalChainAppBase.styleAxes(ax);
+            grid(ax, 'off');
+            H.img = imagesc(ax, [0 1], [0 1], zeros(2));
+            ax.YDir = 'normal';
+            colormap(ax, parula(256));
+            H.cbar = colorbar(ax);
+            H.ecl = patch(ax, NaN(1, 4), NaN(1, 4), [0.6 0.6 0.6], 'FaceAlpha', 0.45, 'EdgeColor', 'none');
+            H.runamb = plot(ax, [NaN NaN], [NaN NaN], 'w--', 'LineWidth', 1.5);
+            H.runambTxt = text(ax, NaN, NaN, '', 'Color', 'w', 'FontSize', 10, 'HorizontalAlignment', 'right', ...
+                'VerticalAlignment', 'top');
+            for k = 1:DopplerFilterExplorer.maxT
+                H.truMk(k)  = plot(ax, NaN, NaN, 'o', 'MarkerSize', 15, 'Color', 'w', 'LineWidth', 1.5);
+                H.measMk(k) = plot(ax, NaN, NaN, '+', 'MarkerSize', 10, 'Color', [1 0.1 0.1], 'LineWidth', 1.5);
+                H.tgtTxt(k) = text(ax, NaN, NaN, sprintf('  %d', k), 'Color', 'w', 'FontSize', 10, 'FontWeight', 'bold');
+            end
+            text(ax, 0.97, 0.02, 'o truth at CPI centre    + measured', 'Units', 'normalized', ...
+                'Color', 'w', 'FontSize', 9, 'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom');
+            H.cbar.Label.String = 'dB (noise power = 0 dB per channel)';
+            H.map = ax;
+
+            % ---------------- cuts
+            H.tabRange = uitab(app.L.bottom, 'Title', 'Range cut (matched-filter response)');
+            H.tabDop   = uitab(app.L.bottom, 'Title', 'Doppler cut (Doppler filter response)');
+            [H.rc, H.rcLine, H.rcTru, H.rcTxt] = DopplerFilterExplorer.cutAxes(H.tabRange, 'Range');
+            [H.dc, H.dcLine, H.dcTru, H.dcTxt] = DopplerFilterExplorer.cutAxes(H.tabDop, 'Range rate (m/s)');
+            app.H = H;
+        end
+
+        function onReset(app)
+            app.Sel = 1;  app.SceneView = 'Scene';
+            app.applyParams(core.doppler.defaultParams(), {'all'});
+        end
+    end
+
+    methods (Static, Access = private)
+        function g = cell3(T)
+            g = uigridlayout(T, [1 3], 'ColumnWidth', {'1x', '1x', 80}, 'RowHeight', {0}, ...
+                'Padding', [0 0 0 0], 'RowSpacing', 2, 'ColumnSpacing', 6);
+            g.UserData = 0;
+        end
+
+        function [ax, ln, tru, txt] = cutAxes(tab, xl)
+            g = uigridlayout(tab, [1 1], 'Padding', [4 4 4 4]);
+            ax = uiaxes(g);
+            ui.SignalChainAppBase.styleAxes(ax);
+            ax.Toolbar.Visible = 'off';
+            disableDefaultInteractivity(ax);
+            ln = plot(ax, NaN, NaN, '-', 'Color', [0 0.45 0.74], 'LineWidth', 1.2);
+            plot(ax, [-1e9 1e9], [0 0], ':', 'Color', [0.5 0.5 0.5]);            % noise floor
+            tru = plot(ax, [NaN NaN], [NaN NaN], 'r--', 'LineWidth', 1.2);
+            xlabel(ax, xl);  ylabel(ax, 'dB (noise = 0 dB)');
+            txt = text(ax, 0.01, 0.98, '', 'Units', 'normalized', 'FontSize', 10, 'FontWeight', 'bold', ...
+                'VerticalAlignment', 'top');
+            text(ax, 0.99, 0.98, 'red dashed: truth (folded, CPI centre)', 'Units', 'normalized', 'FontSize', 9, ...
+                'Color', [0.8 0 0], 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top');
+        end
+
+        function lim = sceneLimits(objs, tEnd)
+            t = linspace(0, tEnd, 31).';
+            P = [];
+            for o = 1:numel(objs), P = [P; core.scene.propagate(objs{o}, t) / 1e3]; end %#ok<AGROW>
+            pad = 10;
+            lim = [min(P(:,1)) - pad, max(P(:,1)) + pad; min(P(:,2)) - pad, max(P(:,2)) + pad; ...
+                   0, max(max(P(:,3)) + pad, pad)];
+        end
+
+        function yl = dbLim(y)
+            hi = max(y(:));  lo = min(median(y(:)) - 10, hi - 20);
+            yl = [lo, hi + 3];
+        end
+    end
+end
+
+function d = divs(n)
+% divisors of a positive integer n
+d = find(mod(n, 1:n) == 0);
+end
+
+function s = upper1(s)
+s(1) = upper(s(1));
+end
+
+function o = setf(o, varargin)
+for k = 1:2:numel(varargin), o.(varargin{k}) = varargin{k+1}; end
+end

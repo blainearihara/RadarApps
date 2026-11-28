@@ -23,7 +23,8 @@ f  = ifftshift((-floor(L/2):ceil(L/2)-1).') / L;      % FFT-bin frequencies (cyc
 tp = ((0:NT-1).' - (NT-1)/2) * w.dt_s;               % fast time about the pulse centre (s)
 S  = fft(w.wf.s_tx, L);                              % transmitted pulse spectrum
 X  = complex(zeros(L, N, Nc));
-rs = RandStream('mrg32k3a', 'Seed', cfg.sim.seed);  % substream 1: noise; 1+k: target k
+rs = RandStream('threefry', 'Seed', cfg.sim.seed);     % receiver noise (threefry: 10x faster than mrg32k3a)
+rr = RandStream('threefry', 'Seed', cfg.sim.rcsSeed);  % RCS draws, substream k = target k
 K  = numel(cfg.tgt);
 gen = struct('swFactor', cell(K, 1), 'snrCh0_db', [], 'snrCh_db', [], 'amp', [], ...
     'delay_samp', [], 'phase_rad', []);
@@ -31,8 +32,8 @@ for k = 1:K
     kin = sc.tgt(k).kin;
     [Gt, Gr, phT, phR] = core.scene.arrayGains(cfg, kin.u);
     snr0 = core.scene.rangeEquation(cfg, kin.R_m, Gt, Gr, cfg.tgt(k).rcs_dbsm);
-    rs.Substream = 1 + k;
-    F    = core.scene.swerling(cfg.sim.swerling, rs);
+    rr.Substream = k;
+    F    = core.scene.swerling(cfg.sim.swerling, rr);
     amp  = sqrt(10.^(snr0/10) * F / NT);                            % per-sample amplitude
     d    = mod(2 * kin.R_m / cfg.c, w.pri_s) / w.dt_s;              % wrapped delay (samples)
     if cfg.sim.fastTimeDop
@@ -52,7 +53,6 @@ for k = 1:K
     gen(k).phase_rad = phi;
 end
 if cfg.sim.noiseOn
-    rs.Substream = 1;
     X = X + complex(randn(rs, L, N, Nc), randn(rs, L, N, Nc)) / sqrt(2);
 end
 if cfg.sim.eclipseOn

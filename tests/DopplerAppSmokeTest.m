@@ -1,0 +1,123 @@
+classdef DopplerAppSmokeTest < matlab.unittest.TestCase
+    %DOPPLERAPPSMOKETEST Builds DopplerFilterExplorer hidden and drives it through its public API.
+
+    properties
+        App
+    end
+
+    methods (TestClassSetup)
+        function addPaths(tc)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, 'ref')));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, 'apps')));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function build(tc)
+            tc.App = DopplerFilterExplorer('Visible', 'off');
+            tc.addTeardown(@() tc.App.close());
+        end
+    end
+
+    methods (Test)
+        function a01_defaultMapShowsTheTarget(tc)
+            r = tc.App.result();  c = r.cfg;
+            tc.verifySize(r.P, [c.wave.N_PRI, c.sp.nfft]);
+            tc.verifySize(r.X, [c.wave.N_PRI, c.wave.N, 20]);
+            m = r.meas;
+            fprintf('\na01 default: peak %.2f dB (expected %.2f), errors %.3f range bins, %.3f Doppler bins\n', ...
+                m.peak_db, m.expected_db, m.errR_bins, m.errD_bins);
+            tc.verifyLessThan(abs(m.errR_bins), 0.5);
+            tc.verifyLessThan(abs(m.errD_bins), 0.5);
+        end
+
+        function a02_stageSwitchesAndChannelView(tc)
+            a = tc.App;
+            a.setParam('dfOn', false);
+            r = a.result();
+            tc.verifySize(r.P, [r.cfg.wave.N_PRI, r.cfg.wave.N]);
+            tc.verifyEqual(a.Timing.level, 3);
+            a.setParam('pcOn', false);
+            tc.verifyEqual(a.Timing.level, 2);
+            a.setParams(struct('pcOn', true, 'dfOn', true, 'chanView', 'mean'));
+            r = a.result();
+            rows = r.cfg.wave.range_m > 40e3 & r.cfg.wave.range_m < 160e3;   % clear of the eclipse
+            noise = median(r.P(rows, :), 'all');
+            fprintf('a02 mean-over-channels median cell %.3f (noise 1 -> median of mean of 20 exponentials ~0.98)\n', noise);
+            tc.verifyEqual(noise, 0.98, 'AbsTol', 0.03);
+            a.setParam('chanView', 'max');
+            tc.verifyEqual(a.Timing.level, 4);
+        end
+
+        function a03_sceneTimeMovesTheCpi(tc)
+            a = tc.App;
+            a.setParam('t0_s', 2);
+            r = a.result();  cfg = r.cfg;
+            k = core.scene.losKinematics(cfg, cfg.tgt(1), 2);
+            tc.verifyEqual(r.sc.t_s(1), 2);
+            tc.verifyEqual(r.truth(1).R_m(1), k.R_m, 'AbsTol', 1e-9);
+            fprintf('a03 t0 = 2 s: R %.1f m, Rdot %.2f m/s at the first pulse\n', k.R_m, k.Rdot_mps);
+        end
+
+        function a04_addMoveAndRemoveTargets(tc)
+            a = tc.App;
+            a.addTarget();
+            r = a.result();
+            tc.verifyNumElements(r.truth, 2);
+            tc.verifyEqual(a.Sel, 2);
+            tc.verifyEqual(r.cfg.tgt(2).range0_m - r.cfg.tgt(1).range0_m, 5e3, 'AbsTol', 1e-9);
+            tc.verifyEqual(r.cfg.tgt(2).az0_deg, r.cfg.tgt(1).az0_deg, 'AbsTol', 1e-12);
+            a.setTarget(2, 'azOffset_deg', -1.2);
+            tc.verifyEqual(a.result().cfg.tgt(2).az0_deg, 20 - 1.2, 'AbsTol', 1e-9);
+            a.selectTarget(1);
+            tc.verifyEqual(a.Sel, 1);
+            a.removeTarget(1);
+            tc.verifyNumElements(a.result().truth, 1);
+            a.removeTarget();
+            tc.verifyEmpty(a.result().truth);
+            tc.verifyEqual(a.Sel, 0);
+            a.addTarget();
+            tc.verifyNumElements(a.result().truth, 1);
+        end
+
+        function a05_unitsViewsAndRandomDraws(tc)
+            a = tc.App;
+            a.setParam('distUnit', 'nmi');
+            tc.verifyEqual(a.Spec.t_range_m.scale, 1852);
+            tc.verifyEqual(a.Spec.t_range_m.ed.Value, 60, 'AbsTol', 1e-9);   % 111.12 km = 60 nmi
+            for v = {'Ownship', 'Target 1', 'Scene'}, a.setSceneView(v{1}); end
+            a.showTab('doppler');  a.showTab('range');
+            a.setParam('swerling', 1);
+            f1 = a.result().truth.swFactor;
+            X1 = a.result().X;
+            a.randomizeRcs();
+            f2 = a.result().truth.swFactor;
+            tc.verifyNotEqual(f1, f2);
+            a.setParam('targets', core.scene.makeTarget('rcs_dbsm', -40));   % noise dominates
+            a.setParam('noiseOn', true);
+            tc.verifyGreaterThan(numel(X1), 0);
+            fprintf('a05 Swerling 1 factors %.3f -> %.3f after Randomize\n', f1, f2);
+        end
+
+        function a06_badValuesAreRejected(tc)
+            a = tc.App;
+            tc.verifyError(@() a.setParam('numChan', 7), 'doppler:badParam');
+            tc.verifyEqual(a.P.numChan, 20);                     % unchanged
+            tc.verifyError(@() a.setParam('prf_hz', 1e6), 'doppler:badParam');
+        end
+
+        function a07_updateRatesAndSnapshot(tc)
+            a = tc.App;
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.snapshot(fullfile(root, 'out', 'doppler_default.png'));
+            full = a.timeParamUpdates('t0_s', 0.2:0.2:1.0);
+            df   = a.timeParamUpdates('dopFftStep', [2 3 1 0 1]);
+            view = a.timeParamUpdates('chanView', {'mean', 'max', 'mean', 'max'});
+            fprintf('a07 ms per update (hidden figure): full %.0f, from Doppler filtering %.0f, map only %.0f\n', ...
+                full, df, view);
+            tc.verifyLessThan(full, 3000);
+        end
+    end
+end

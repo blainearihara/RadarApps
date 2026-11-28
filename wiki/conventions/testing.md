@@ -7,7 +7,7 @@ tags: [convention, testing]
 ---
 # Testing
 
-- Run: `setupPaths; runTests` (headless: `matlab -batch "runTests"`). 101 tests, 67 s, all pass
+- Run: `setupPaths; runTests` (headless: `matlab -batch "runTests"`). 108 tests, 104 s, all pass
   (2026-11-28). `runTests` errors if any test file fails to load (MATLAB only warns otherwise).
 - Show the numbers: tests print measured values, so a run doubles as a report.
 
@@ -32,7 +32,7 @@ Results you can predict on paper, or match against a MathWorks toolbox:
   noise at unit power after every stage, gains through the chain (none / Chebyshev), default
   scenario folding and errors, acceleration centroid, stage switches, fast-time Doppler shift,
   timing.
-- App smoke tests (`AppSmokeTest`, `ArrayAppSmokeTest`, `FftAppSmokeTest`): build the app hidden,
+- App smoke tests (`AppSmokeTest`, `ArrayAppSmokeTest`, `FftAppSmokeTest`, `DopplerAppSmokeTest`): build the app hidden,
   drive it through its public methods (presets, tabs, sliders), check results and timings.
 
 ## Rules of thumb

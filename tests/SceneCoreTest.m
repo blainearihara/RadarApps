@@ -106,12 +106,12 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             cfg = core.doppler.config(core.doppler.defaultParams());
             sc = core.scene.trajectory(cfg);
             [~, gen] = core.scene.dataCube(cfg, sc);
-            lam = 299792458 / 470e6;  T = 183 / 1e6;
+            lam = 299792458 / 470e6;  T = 183 / 1e6;  M = 60 / cfg.ant.numChan;
             db = @(x) 10*log10(x);
-            snr = db(60*114) + db(60*0.2) + db(6*0.2) + db(lam^2) + 9 + db(T) ...
+            snr = db(60*114) + db(60*0.2) + db(M*0.2) + db(lam^2) + cfg.tgt(1).rcs_dbsm + db(T) ...
                 - db((4*pi)^3) - db(1.380649e-23*290) - 5 - 5 - 2*0.0015*111.12 - 4*db(111120);
-            fprintf('t07 SNR per channel %.3f dB (hand %.3f); full array %.3f dB\n', ...
-                gen.snrCh0_db(1), snr, snr + 10);
+            fprintf('t07 SNR per channel (%d channels, RCS %g dBsm) %.3f dB (hand %.3f); full array %.3f dB\n', ...
+                cfg.ant.numChan, cfg.tgt(1).rcs_dbsm, gen.snrCh0_db(1), snr, snr + db(cfg.ant.numChan));
             tc.verifyEqual(gen.snrCh0_db(1), snr, 'AbsTol', 1e-9);
         end
 

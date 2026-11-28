@@ -23,7 +23,8 @@ tags: [decision, motion-model, datacube]
   4. Swerling per Blaine's `calcPdPfa` convention ([[swerling-per-cpi]]).
   5. Fast-time Doppler is an option that is actually applied (ref computed it, then dropped it).
   6. Doppler axis and FFT length fixed, zero padding allowed (d01, d02; [[doppler-filter]]).
-- **Claude's choices inside that direction** (flag to Blaine if one matters):
+- **Claude's choices inside that direction** (Blaine confirmed PRF snapping, nose-follows-velocity,
+  beam-relative channel phase and Swerling default 0 on 2026-11-28):
   - PRF snapped so the PRI holds whole samples (820 → 819.67 Hz); N = round(PRF·CPI) = 164.
   - Echoes wrap circularly within one PRI (second-time-around fold, as the ref's `mod`).
   - Eclipse zeroes samples 0 … N_T−1 instead of deleting them, so the range axis starts at 0.

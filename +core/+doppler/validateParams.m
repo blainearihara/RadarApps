@@ -5,7 +5,7 @@ function [p, der] = validateParams(p)
 %   der = core.scene.timing(p) plus nfftStops and nfft (Doppler FFT size).
 id = 'doppler:badParam';
 p = core.scene.checkParams(p, core.doppler.paramSchema(), id);
-for n = {'osf', 'codeLen', 'numElem', 'numChan', 'seed', 'swerling', 'dopFftStep', 'chanSel'}
+for n = {'osf', 'codeLen', 'numElem', 'numChan', 'seed', 'rcsSeed', 'swerling', 'dopFftStep', 'chanSel'}
     p.(n{1}) = round(p.(n{1}));
 end
 if ~isfield(p, 'targets'), p.targets = core.scene.makeTarget(); end

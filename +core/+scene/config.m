@@ -6,7 +6,7 @@ function cfg = config(p, g)
 %     cfg.ant   uniform linear array along the body right axis, powers, gains, losses, beam
 %     cfg.own   ownship state at t = 0: pos0, vel0, acc0 (1x3 ENU), heading0_deg (if stationary)
 %     cfg.tgt   target states at t = 0 (placed by range/angle), rcs
-%     cfg.sim   scene time t0, noise, seed, Swerling model, eclipsing, fast-time Doppler
+%     cfg.sim   scene time t0, noise, seeds (noise, RCS), Swerling model, eclipsing, fast-time Doppler
 c = 299792458;
 cfg.c = c;
 
@@ -79,6 +79,6 @@ for k = 1:K
 end
 
 % ---- simulation ---------------------------------------------------------------------------
-cfg.sim = struct('t0_s', p.t0_s, 'noiseOn', p.noiseOn, 'seed', p.seed, 'swerling', p.swerling, ...
+cfg.sim = struct('t0_s', p.t0_s, 'noiseOn', p.noiseOn, 'seed', p.seed, 'rcsSeed', p.rcsSeed, 'swerling', p.swerling, ...
     'eclipseOn', p.eclipseOn, 'fastTimeDop', p.fastTimeDop);
 end

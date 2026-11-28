@@ -30,8 +30,10 @@ time) at each range sample: Z(m, k) = Σ_n w_n Y(m, n) e^{−j2πkn/nfft}.
 | Range bin, R_unamb, blank | 149.9 m, 182.9 km, 27.4 km | d05, t10 |
 | Target 1 at t_c: R, Ṙ, R̈ | 111 046 m, −742.08 m/s, −10.55 m/s² | d05 |
 | f_d → folded (PRFs) | +2326.8 → −132.23 Hz (3) ; Ṙ fold +42.17 m/s | d05 |
-| SNR per channel per pulse / full array | −23.51 / −13.51 dB | t07 |
-| Noise-free peak vs on-bin expectation | −5.36 vs −5.02 dB | d05 |
+| SNR per channel per pulse / full array (M1: 10 ch, 9 dBsm) | −23.51 / −13.51 dB | t07 (M1) |
+| Same with the M2 defaults (20 ch, 30 dBsm) | −5.52 / +7.49 dB | t07 |
+| Noise-free peak vs on-bin expectation (M1 defaults) | −5.36 vs −5.02 dB | d05 (M1) |
+| Default noisy peak, max over 20 channels | 15.33 dB (on-bin expectation 12.97) | a01 |
 | Noise-free errors at t_c | −0.004 range bins, −0.003 Doppler bins | d05 |
 | Chebyshev 60 dB taper loss, PC / DF | −1.83 / −1.83 dB | d04 |
 | Sweep at 50 m/s², centroid vs f_d(t_c) | 31.4 Hz; −208.37 vs −208.16 Hz | d06 |

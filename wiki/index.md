@@ -50,6 +50,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 
 ## Shared code
 - [[teaching-app-base]] — `+ui/TeachingAppBase.m`, the base class of every app
+- [[signal-chain-app-base]] — `+ui/SignalChainAppBase.m`: top bar / accordion / scene / map / cuts layout, schema-driven discrete sliders
 - [[pattern-surface-3d]] — `+ui/PatternSurface3D.m`, toolbox-look 3D pattern renderer
 - [[waveform-generator]] — `ref/WaveformGenerator.m`: interface, normalization, five quirks
 - [[doppler-filter]] — `ref/DopplerFilter.m`: interface and two confirmed issues (fixed in our own FFT)
