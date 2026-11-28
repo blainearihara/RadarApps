@@ -23,6 +23,7 @@ with the numbers you should see. Each is in Markdown (reads on GitHub) and PDF.
 |---|---|---|
 | Matched-Filter Explorer | [MatchedFilterExplorer_Guide.md](docs/guides/MatchedFilterExplorer_Guide.md) | [MatchedFilterExplorer_Guide.pdf](docs/guides/MatchedFilterExplorer_Guide.pdf) |
 | Array Pattern Explorer | [ArrayPatternExplorer_Guide.md](docs/guides/ArrayPatternExplorer_Guide.md) | [ArrayPatternExplorer_Guide.pdf](docs/guides/ArrayPatternExplorer_Guide.pdf) |
+| FFT Explorer | [FFTExplorer_Guide.md](docs/guides/FFTExplorer_Guide.md) | [FFTExplorer_Guide.pdf](docs/guides/FFTExplorer_Guide.pdf) |
 
 ![Matched-Filter Explorer](docs/images/matched_filter_explorer.png)
 ![Array Pattern Explorer](docs/images/array_pattern_explorer.png)

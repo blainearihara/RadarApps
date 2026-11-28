@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 verified: 2026-11-27
 files: []
 tags: [environment, matlab]
@@ -18,6 +18,9 @@ Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MAT
 - **Variables and figures may not survive between calls.** Each call should `cd` and `setupPaths`.
 - **Companion scripts start with `clear`**: they wipe the caller's variables, including loop
   variables (two failed attempts on 2026-11-27). Run one script per call, inline names only.
+- **MATLAB can keep running an old copy of a script edited from the shell** (the error shows the new
+  source line but the old code runs; 2026-11-28). After editing a file outside MATLAB:
+  `clear functions; rehash` before running it.
 - **Before re-running a changed classdef:**
   `delete(findall(groot,'Type','figure')); delete(timerfindall); clear all; rehash`.
   `clear classes` is blocked by lingering onCleanup objects. MATLAB keeps an old classdef while

@@ -53,3 +53,11 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   by default where the app uses 0° (stated in its header).
 - Stale `verified` dates on 9 pages are an artifact (repo created 2026-11-25); proposed refresh.
 - Definition of done: only gap is the FFT Explorer guide (already on the roadmap).
+
+## [2026-11-28] session | FFT Explorer guide
+- `docs/guides/FFTExplorer_Guide.md` + `.pdf` (24 pages): 14 sections from the DFT as a bank of
+  correlators to processing gain, 8 labs, quick reference; README Guided tours row added.
+- All numbers from new `scripts/fftDocNumbers.m`; claims checked against the running app (Bin explorer,
+  How-the-FFT-works snapshots). FFT Explorer now meets the definition of done.
+- Lessons: MATLAB cached an edited script (`clear functions; rehash`); real-tone processing gain is
+  N/(2 ENBW), 3 dB under the Readout's N/ENBW.

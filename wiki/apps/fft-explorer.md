@@ -1,8 +1,8 @@
 ---
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 verified: 2026-11-27
-files: [apps/FFTExplorer.m, apps/FFTScript.m, +core/+fft/, tests/FftCoreTest.m, tests/FftAppSmokeTest.m]
+files: [apps/FFTExplorer.m, apps/FFTScript.m, +core/+fft/, tests/FftCoreTest.m, tests/FftAppSmokeTest.m, docs/guides/FFTExplorer_Guide.md, scripts/fftDocNumbers.m]
 tags: [app, fft, dft]
 ---
 # FFT Explorer (App 3)
@@ -34,9 +34,12 @@ How the FFT works]; a filter/bin slider row with Peak and Reset zoom; tabs [Tone
 - Scripting: `applyPreset`, `showTab`, `setBin`, `peakBin`, `matchFftGrid`, `setTone`, `result`.
 
 ## Numbers
-See [[dft-as-filter-bank]] and [[windows-and-mismatch-loss]].
+See [[dft-as-filter-bank]] and [[windows-and-mismatch-loss]]. Processing gain: the Readout's "FFT processing
+gain" is 10log10(N/ENBW) (complex-tone figure); a real tone stands 10log10(N/(2 ENBW)) above the
+one-sided floor (25.3 dB for N = 1024 Hann, not 28.3) — the guide explains the 3 dB.
 
 ## Open issues
-- **Guide missing** (definition of done, [[roadmap]]).
+- Guide added 2026-11-28: `docs/guides/FFTExplorer_Guide.md` + `.pdf` (14 sections, 8 labs), numbers
+  from `scripts/fftDocNumbers.m`. Re-run that script and re-check the guide after any change to the app.
 - 3 Code Analyzer warnings.
 - Core math was first checked in Octave (MATLAB was unavailable mid-session), then in MATLAB.
