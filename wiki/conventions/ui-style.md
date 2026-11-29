@@ -37,6 +37,10 @@ the existing ones ("a similar user interface and overall style" — Blaine, FFT 
   map; cuts in tabs below.
 - **Every slider is discrete** (snaps to the schema `step`), always paired with a box.
 - Stage on/off checkboxes to see each stage's effect; Max | Mean toggle for combining channels.
+- (2026-11-29) Section order: Simulation, Antenna, Waveform, Signal processing, Kinematics.
+  Opening a section switches the main figures to that section's view.
+- (2026-11-29) Range–Doppler maps: **range rate across, range up from 0**; 2D image or 3D surface
+  (shading interp) toggle; markers truth = white square, measured = filled red circle, with a legend.
 
 ## Rendering costs measured (2026-11-28, App 4)
 - Minor grid on a 3-D uiaxes: ~50 ms per frame (removed). WordWrap on labels ~14 ms each.

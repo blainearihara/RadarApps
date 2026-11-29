@@ -5,11 +5,16 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
     %     +-------------------------------------------------------------------------+
     %     | top bar: carrier fc / wavelength, scene time, stage switches, view, ... |
     %     +--------------+------------------------------+---------------------------+
-    %     | left column  | scenario (3-D ENU)            | processed datacube map    |
-    %     | (accordion   +------------------------------+---------------------------+
-    %     |  of panels)  | tabs: cuts of the data (matched-filter, Doppler, ...)    |
+    %     | left column  | main figures: one "view" at a time, e.g.                 |
+    %     | (accordion   |   scene: scenario (3-D ENU) | processed datacube map     |
+    %     |  of panels)  |   or the pulse, or the antenna patterns                  |
+    %     |              +----------------------------------------------------------+
+    %     |              | tabs: cuts of the data (matched-filter, Doppler, ...)    |
     %     +--------------+----------------------------------------------------------+
     %
+    %   Each accordion section names the view it belongs to: opening a section shows its view
+    %   (Blaine 2026-11-29: Simulation/Kinematics -> scene, Waveform/Signal processing -> pulse,
+    %   Antenna -> antenna patterns).
     %   Every parameter control is built from the parameter schema: a slider that snaps to the
     %   schema's step (discrete, Blaine 2026-11-28) plus a box that takes any allowed value.
     %   Subclasses implement onControl(key, valueSI, dragging) and the TeachingAppBase methods.
@@ -21,6 +26,8 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
         Spec = struct()   % control specs, keyed by parameter name ('t_' prefix = target field)
         LaidOut = false   % a hidden figure is laid out by its first exportapp
         Shown = struct()  % value each control currently shows (skips graphics calls when unchanged)
+        ActiveView = 'scene'                                   % view shown in the main row
+        Sec = struct('btn', {}, 'row', {}, 'title', {}, 'view', {})   % accordion sections
     end
 
     methods
@@ -54,15 +61,44 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
                 'Scrollable', 'on');
             app.L.left.UserData = 0;                      % rows used so far
             R = uigridlayout(B, [2 1], 'RowHeight', {'1.35x', '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', 6);
-            M = uigridlayout(R, [1 2], 'ColumnWidth', {'1x', '1.15x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
+            app.L.main = uigridlayout(R, [1 1], 'Padding', [0 0 0 0]);
+            M = app.addView('scene');
+            M.ColumnWidth = {'1x', '1.15x'};  M.ColumnSpacing = 6;
             app.L.scene = uipanel(M, 'Title', 'Scenario');
             app.L.map = uipanel(M, 'Title', 'Processed datacube');
+            M.Visible = 'on';
             app.L.bottom = uitabgroup(R);
         end
 
-        function G = addSection(app, title, expanded)
+        function g = addView(app, name)
+            % A set of main figures sharing the main row; one view is visible at a time.
+            g = uigridlayout(app.L.main, [1 1], 'Padding', [0 0 0 0], 'Visible', 'off');
+            g.Layout.Row = 1;  g.Layout.Column = 1;
+            app.L.views.(name) = g;
+        end
+
+        function showView(app, name)
+            f = fieldnames(app.L.views);
+            for k = 1:numel(f)
+                ui.SignalChainAppBase.sset(app.L.views.(f{k}), 'Visible', strcmp(f{k}, name));
+            end
+            app.ActiveView = name;
+            for k = 1:numel(app.Sec)          % highlight the sections that belong to this view
+                if strcmp(app.Sec(k).view, name), c = [0.78 0.86 0.97]; else, c = [0.92 0.93 0.95]; end
+                ui.SignalChainAppBase.sset(app.Sec(k).btn, 'BackgroundColor', c);
+            end
+            app.onViewShown(name);
+        end
+
+        function onViewShown(~, ~)
+            % Hook: subclasses redraw a view's stale figures when it is shown.
+        end
+
+        function G = addSection(app, title, expanded, vname)
             % Accordion section in the left column: a header button and a content grid
-            % (3 columns: label | slider | box). Clicking the header folds the content.
+            % (3 columns: label | slider | box). Clicking the header folds the content; opening
+            % it shows the section's view in the main row.
+            if nargin < 4, vname = ''; end
             Lf = app.L.left;
             r = Lf.UserData;
             rh = Lf.RowHeight;  if r == 0, rh = {}; end
@@ -77,15 +113,27 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
             G.Layout.Row = r + 2;
             G.UserData = 0;
             ui.SignalChainAppBase.setHeader(btn, title, expanded);
-            btn.ButtonPushedFcn = @(b, ~) app.toggleSection(b, r + 2, title);
+            btn.ButtonPushedFcn = @(b, ~) app.toggleSection(b, r + 2, title, vname);
+            app.Sec(end+1) = struct('btn', btn, 'row', r + 2, 'title', title, 'view', vname);
         end
 
-        function toggleSection(app, btn, row, title)
+        function toggleSection(app, btn, row, title, vname)
             rh = app.L.left.RowHeight;
             open = ~isequal(rh{row}, 'fit');
             if open, rh{row} = 'fit'; else, rh{row} = 0; end
             app.L.left.RowHeight = rh;
             ui.SignalChainAppBase.setHeader(btn, title, open);
+            if open && ~isempty(vname), app.showView(vname); end
+        end
+
+        function ed = addNumberBox(~, G, label, lim, fmt, cb, tip)
+            % A labelled numeric box on one row (e.g. a value linked to a slider).
+            r = ui.SignalChainAppBase.nextRows(G, {24});
+            lb = uilabel(G, 'Text', label, 'FontSize', 11, 'Tooltip', tip);
+            lb.Layout.Row = r;  lb.Layout.Column = 1;
+            ed = uieditfield(G, 'numeric', 'Limits', lim, 'ValueDisplayFormat', fmt, 'Tooltip', tip, ...
+                'FontSize', 11, 'ValueChangedFcn', @(h, ~) cb(h.Value));
+            ed.Layout.Row = r;  ed.Layout.Column = [2 3];
         end
 
         % ------------------------------------------------------------------ controls

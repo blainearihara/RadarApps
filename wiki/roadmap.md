@@ -15,7 +15,7 @@ tags: [roadmap, status]
 | [[fft-explorer]] | done | done | done | done | done | done | done |
 | [[doppler-filter-app]] | done | M2 done | core + smoke | — | — | — | active |
 
-Full test suite: 108/108 pass, 104 s (2026-11-28, after App 4 M2: +DopplerAppSmokeTest 7).
+Full test suite: 109/109 pass, 108 s (2026-11-29, after the App 4 layout revisions).
 
 ## Next
 1. **Doppler Filter Explorer** (App 4): M1 core and M2 layout done 2026-11-28. Next **M3**: more

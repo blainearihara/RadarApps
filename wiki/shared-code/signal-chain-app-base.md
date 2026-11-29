@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 verified: 2026-11-28
 files: [+ui/SignalChainAppBase.m, apps/DopplerFilterExplorer.m]
 tags: [shared-code, ui, layout]
@@ -12,8 +12,13 @@ it, 2026-11-28). Subclass of [[teaching-app-base]].
 
 - `buildFrame(title, vis)`: top bar (`L.top`), left accordion (`L.left`, scrollable), scenario
   panel (`L.scene`), map panel (`L.map`), bottom tab group (`L.bottom`).
-- `addSection(title, expanded)`: header button + content grid (label | slider | box); the header
-  folds the section ('fit' ↔ 0 row height).
+- **Views** (2026-11-29): the main row holds several views in one cell, one visible at a time
+  (`addView(name)`, `showView(name)`, hook `onViewShown(name)`). `buildFrame` makes view 'scene'
+  (`L.scene` | `L.map`).
+- `addSection(title, expanded, view)`: header button + content grid (label | slider | box); the
+  header folds the section; opening it shows its view, and the sections of the visible view are
+  highlighted.
+- `addNumberBox(G, label, lim, fmt, cb, tip)`: one-row labelled box (e.g. λ linked to f_c).
 - Schema-driven controls: `addSlider(G, name, label, o)` (o: scale = SI per display unit, fmt,
   lim, box, step, target, tip; snaps to the schema `step`), `addDropdown`, `addCheck`,
   `addReadout`, `addSubhead`, `addRowGrid`. Target fields use keys `t_<name>`.

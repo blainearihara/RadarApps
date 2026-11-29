@@ -11,10 +11,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     %   filtering (slow time) can each be switched off to see what the other one does.
     %
     %   Layout (ui.SignalChainAppBase)
-    %     top      carrier fc and wavelength, scene time t0, stage switches, max / mean over
-    %              channels, Reset
-    %     left     Waveform | Signal processing | Kinematics | Simulation & antenna
-    %     middle   scenario (3-D ENU, km) | range x range-rate map (dB, noise = 0 dB)
+    %     top      scene time t0, stage switches, max / mean over channels, 2D / 3D map,
+    %              main-figure selector, update time, Reset
+    %     left     Simulation | Antenna | Waveform | Signal processing | Kinematics; opening a
+    %              section shows its figures: Simulation and Kinematics -> scene and datacube,
+    %              Waveform and Signal processing -> the pulse, Antenna -> antenna patterns
+    %     main     scene: scenario (3-D ENU, km) | range-rate x range map (dB, noise = 0 dB)
+    %              pulse: s(t), f(t), spectrum, tapers;  antenna: 3-D patterns and an az cut
     %     bottom   tabs: range cut (matched-filter response) | Doppler cut (filter response)
     %
     %   Public API (besides setParam / setParams / snapshot / close):
@@ -22,6 +25,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     %     app.addTarget()                 a new target in the beam, 5 km beyond the selected one
     %     app.removeTarget(k)             app.selectTarget(k)
     %     app.setSceneView(v)             'Scene' | 'Ownship' | 'Target k'
+    %     app.showFigures(v)              'scene' | 'waveform' | 'antenna'
     %     app.showTab(name)               'range' | 'doppler'
     %     app.randomizeRcs()              new Swerling draw;  app.newNoise()
     %     r = app.result()                the cached stages (cfg, truth, X, Y, Z, P, meas, ...)
@@ -33,6 +37,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         Nat = struct()          % natural axis limits (to keep the user's zoom)
         LegN = -1               % number of targets in the scene legend
         Timing = struct('total', 0)
+        Stale = struct('waveform', true, 'antenna', true)
+        MapMode = ''            % '2D' or '3D' as currently drawn
     end
 
     properties (Constant, Access = private)
@@ -96,6 +102,10 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.SceneView = v;
             app.C.sceneView.Value = v;
             app.drawScene();
+        end
+
+        function showFigures(app, v)
+            app.showView(v);
         end
 
         function showTab(app, name)
@@ -189,8 +199,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             level = 4;
             for k = 1:numel(changed)
                 switch changed{k}
-                    case {'chanView', 'chanSel', 'distUnit'}, lv = 4;
-                    case {'dfOn', 'dfTaper', 'dopFftStep'},   lv = 3;
+                    case {'chanView', 'chanSel', 'distUnit', 'mapView'}, lv = 4;
+                    case {'dfOn', 'dfTaper', 'dopFftStep'},             lv = 3;
                     case {'pcOn', 'pcTaper'}
                         if strcmp(newP.pcTaperPlacement, 'rx') && strcmp(app.P.pcTaperPlacement, 'rx')
                             lv = 2;               % the transmitted pulse is unchanged
@@ -237,6 +247,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             end
         end
 
+        function onViewShown(app, name)
+            DopplerFilterExplorer.selectToggle(app.C.figGroup, name);
+            if isfield(app.Cache, 'cfg') && isfield(app.Stale, name) && app.Stale.(name)
+                app.drawView(name);
+            end
+        end
+
         function refreshEnable(app)
             p = app.P;
             nl = strcmp(p.modulation, 'NLFM');  pcode = strcmp(p.modulation, 'PhaseCode');
@@ -259,8 +276,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             if ~any(strcmp(app.SceneView, vitems)), app.SceneView = 'Scene'; end
             if ~isequal(app.C.sceneView.Items, vitems), app.C.sceneView.Items = vitems; end
             ui.SignalChainAppBase.sset(app.C.sceneView, 'Value', app.SceneView);
-            if strcmp(p.chanView, 'mean'), sel = app.C.viewMean; else, sel = app.C.viewMax; end
-            if app.C.viewGroup.SelectedObject ~= sel, app.C.viewGroup.SelectedObject = sel; end
+            DopplerFilterExplorer.selectToggle(app.C.viewGroup, p.chanView);
+            DopplerFilterExplorer.selectToggle(app.C.dimGroup, p.mapView);
             ui.SignalChainAppBase.sset(app.C.lambda, 'Value', 299792458 / p.fc_hz);
             % range slider in the display unit
             s = app.Spec.t_range_m;  du = app.distU();
@@ -288,6 +305,19 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.drawMap();
             app.drawCuts();
             app.drawReadouts();
+            if level <= 3, app.Stale.waveform = true; end          % pulse and tapers
+            if level <= 1, app.Stale.antenna = true; end
+            if isfield(app.Stale, app.ActiveView) && app.Stale.(app.ActiveView)
+                app.drawView(app.ActiveView);
+            end
+        end
+
+        function drawView(app, name)
+            switch name
+                case 'waveform', app.drawWaveform();
+                case 'antenna',  app.drawAntenna();
+            end
+            app.Stale.(name) = false;
         end
 
         function drawScene(app)
@@ -332,8 +362,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             end
             % beam centre line from the ownship, as long as the farthest target (or 60 km)
             [h, pt] = core.scene.attitude(cfg.own.vel0 + t0 * cfg.own.acc0, cfg.own.heading0_deg);
-            [ax_, ay_] = core.scene.bodyAxes(h, pt);
-            bdir = sind(cfg.ant.beamAz_deg) * ax_ + cosd(cfg.ant.beamAz_deg) * ay_;
+            [bx, by] = core.scene.bodyAxes(h, pt);
+            bdir = sind(cfg.ant.beamAz_deg) * bx + cosd(cfg.ant.beamAz_deg) * by;
             Rb = 60;  if K > 0, Rb = 1.1 * max([cfg.tgt.range0_m]) / 1e3; end
             set(H.beam, 'XData', po(1) + [0 Rb*bdir(1)], 'YData', po(2) + [0 Rb*bdir(2)], 'ZData', po(3) + [0 Rb*bdir(3)]);
             ax.XLim = xl;  ax.YLim = yl;  ax.ZLim = zl;
@@ -346,39 +376,60 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         end
 
         function drawMap(app)
+            % x = range rate (or pulse n), y = range from 0 at the bottom; image (2D) or surface (3D)
             c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.distU();
-            Pdb = 10*log10(max(c.P, 1e-30));
-            x = w.range_m / du;
+            Pdb = 10*log10(max(c.P, 1e-30));                      % [range sample x Doppler bin]
+            y = w.range_m / du;
             if sp.dfOn
-                y = flipud(sp.rdot_mps);  img = Pdb(:, end:-1:1).';
-                ylab = 'Range rate (m/s, folded; + opening)';
+                x = flipud(sp.rdot_mps);  img = Pdb(:, end:-1:1);  % range rate ascending
+                xlab = 'Range rate (m/s, folded; + opening)';
             else
-                y = (0:w.N-1).';  img = Pdb.';
-                ylab = 'Pulse n (slow time)';
+                x = (0:w.N-1).';  img = Pdb;
+                xlab = 'Pulse n (slow time)';
             end
-            set(H.img, 'XData', [x(1) x(end)], 'YData', [y(1) y(end)], 'CData', img);
             lo = 5 * floor((median(Pdb(:)) - 3) / 5);  hi = 5 * ceil((max(max(Pdb(:)), lo + 15) + 1) / 5);
-            ui.SignalChainAppBase.sset(H.map, 'CLim', [lo hi]);       % 5 dB steps: fewer colorbar re-layouts
-            dy = (y(end) - y(1)) / max(numel(y) - 1, 1);
-            yl = [y(1) - dy/2, y(end) + dy/2];
-            xu = w.Runamb_m / du;
-            app.keepOrSetLimits(H.map, 'map', [0, 1.03 * xu], yl);
-            set(H.ecl, 'XData', [0 w.blank_m/du w.blank_m/du 0], 'YData', yl([1 1 2 2]), 'Visible', cfg.sim.eclipseOn);
-            set(H.runamb, 'XData', [xu xu], 'YData', yl);
-            set(H.runambTxt, 'Position', [xu, yl(2), 0], 'String', sprintf('R_{unamb} = %.1f %s ', xu, app.P.distUnit));
+            ui.SignalChainAppBase.sset(H.map, 'CLim', [lo hi]);       % 5 dB steps: fewer re-layouts
+            is3 = strcmp(app.P.mapView, '3D');
+            if is3
+                [Zd, yd, xd] = DopplerFilterExplorer.maxPool(img, y, x, 400, 256);   % fewer points, peaks kept
+                set(H.surf, 'XData', xd, 'YData', yd, 'ZData', Zd, 'CData', Zd, 'Visible', 'on');
+                set(H.img, 'Visible', 'off');
+            else
+                set(H.img, 'XData', [x(1) x(end)], 'YData', [y(1) y(end)], 'CData', img, 'Visible', 'on');
+                set(H.surf, 'Visible', 'off');
+            end
+            if ~strcmp(app.MapMode, app.P.mapView)
+                if is3, view(H.map, -35, 35); else, view(H.map, 2); end
+                app.MapMode = app.P.mapView;
+                if isfield(app.Nat, 'map'), app.Nat = rmfield(app.Nat, 'map'); end
+            end
+            dx = (x(end) - x(1)) / max(numel(x) - 1, 1);
+            xl = [x(1) - dx/2, x(end) + dx/2];
+            yu = w.Runamb_m / du;
+            app.keepOrSetLimits(H.map, 'map', xl, [0, 1.03 * yu]);
+            zt = hi * is3;                                             % overlays float above a surface
+            ui.SignalChainAppBase.sset(H.map, 'ZLim', [lo, hi + 1]);
+            set(H.ecl, 'XData', xl([1 2 2 1]), 'YData', [0 0 1 1] * w.blank_m/du, 'ZData', lo * [1 1 1 1] * is3, ...
+                'Visible', cfg.sim.eclipseOn);
+            set(H.runamb, 'XData', xl, 'YData', [yu yu], 'ZData', [zt zt]);
+            set(H.runambTxt, 'Position', [xl(1), yu, zt], 'String', sprintf(' R_{unamb} = %.1f %s', yu, app.P.distUnit));
+            tc = [1 1 1] * ~is3;                                       % truth squares: white on the image, black over a surface
+            set([H.truMk, H.legTru], 'Color', tc);
+            set([H.runamb, H.runambTxt], 'Color', tc);
             K = numel(c.truth);
             for k = 1:DopplerFilterExplorer.maxT
                 on = k <= K;
                 set([H.truMk(k), H.measMk(k), H.tgtTxt(k)], 'Visible', on);
                 if ~on, continue, end
                 t = c.truth(k);  m = c.meas(k);
-                if sp.dfOn, yt = t.Rdot_fold_mps; ym = m.Rdot_mps; else, yt = (w.N-1)/2; ym = yt; end
-                set(H.truMk(k), 'XData', t.R_fold_m/du, 'YData', yt, 'LineWidth', 1.5 + (k == app.Sel));
-                set(H.measMk(k), 'XData', m.R_m/du, 'YData', ym);
-                set(H.tgtTxt(k), 'Position', [t.R_fold_m/du, yt, 0]);
+                if sp.dfOn, xt = t.Rdot_fold_mps; xm = m.Rdot_mps; else, xt = (w.N-1)/2; xm = xt; end
+                zk = max(m.peak_db, lo) * is3 + is3;
+                set(H.truMk(k), 'XData', xt, 'YData', t.R_fold_m/du, 'ZData', zk, 'LineWidth', 1.5 + (k == app.Sel));
+                set(H.measMk(k), 'XData', xm, 'YData', m.R_m/du, 'ZData', zk);
+                set(H.tgtTxt(k), 'Position', [xt, t.R_fold_m/du, zk]);
             end
-            ui.SignalChainAppBase.sset(H.map.XLabel, 'String', sprintf('Range (%s)', app.P.distUnit));
-            ui.SignalChainAppBase.sset(H.map.YLabel, 'String', ylab);
+            ui.SignalChainAppBase.sset(H.map.XLabel, 'String', xlab);
+            ui.SignalChainAppBase.sset(H.map.YLabel, 'String', sprintf('Range (%s)', app.P.distUnit));
             onoff = {'off', 'on'};
             ui.SignalChainAppBase.sset(H.map.Title, 'String', sprintf('%s over %d channels   |   pulse compression %s, Doppler filtering %s', ...
                 upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}));
@@ -397,7 +448,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             x = w.range_m / du;
             set(H.rcLine, 'XData', x, 'YData', Pdb(:, col));
             if sp.dfOn
-                yv = sp.fd_hz(col);  sl = sprintf('Doppler bin f_d = %+.1f Hz (%+.2f m/s)', yv, sp.rdot_mps(col));
+                sl = sprintf('Doppler bin f_d = %+.1f Hz (%+.2f m/s)', sp.fd_hz(col), sp.rdot_mps(col));
             else
                 sl = sprintf('pulse n = %d', col - 1);
             end
@@ -425,8 +476,70 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             end
         end
 
+        function drawWaveform(app)
+            % The pulse (as in MatchedFilterExplorer): s(t), f(t), spectrum, and the two tapers
+            cfg = app.Cache.cfg;  w = cfg.wave;  wf = w.wf;  sp = cfg.sp;  H = app.H;
+            t = wf.t_s * 1e6;  Tus = w.T_s * 1e6;  Bm = w.bw_hz / 1e6;
+            set(H.wRe, 'XData', t, 'YData', real(wf.s_tx));
+            set(H.wEnv, 'XData', t, 'YData', abs(wf.s_tx));
+            set(H.wRef, 'XData', t, 'YData', abs(wf.s_ref) / max(abs(wf.s_ref)));
+            H.wAx(1).XLim = [0 Tus];  H.wAx(1).YLim = [-1.2 1.2];
+            H.wAx(1).Title.String = sprintf('Transmitted pulse (T = %.1f µs, B = %.2f MHz, BT = %.0f)', ...
+                Tus, Bm, w.bw_hz * w.T_s);
+            if strcmp(w.modulation, 'PhaseCode')
+                set(H.wFi, 'XData', t, 'YData', wf.phase_deg);
+                H.wAx(2).YLim = [-200 200];  H.wAx(2).YLabel.String = 'Chip phase (deg)';
+                H.wAx(2).Title.String = 'Phase φ(t) of the code';
+            else
+                set(H.wFi, 'XData', t, 'YData', wf.finst_hz / 1e6);
+                H.wAx(2).YLim = [-0.6 0.6] * Bm;  H.wAx(2).YLabel.String = 'f (MHz)';
+                H.wAx(2).Title.String = 'Instantaneous frequency f(t)';
+            end
+            H.wAx(2).XLim = [0 Tus];
+            nfft = 2^nextpow2(8 * w.N_T);
+            S = fftshift(abs(fft(wf.s_tx, nfft)));
+            fr = ((0:nfft-1).' - nfft/2) / nfft * w.fs_hz / 1e6;
+            set(H.wSp, 'XData', fr, 'YData', 20*log10(S / max(S) + 1e-12));
+            set(H.wB, 'XData', [-1 -1 NaN 1 1] * Bm/2, 'YData', [-60 5 NaN -60 5]);
+            H.wAx(3).XLim = [-1 1] * Bm;  H.wAx(3).YLim = [-50 3];
+            H.wAx(3).Title.String = sprintf('Spectrum |S(f)| (f_s = %.3g MHz; dashed: ±B/2)', w.fs_hz/1e6);
+            nr = numel(wf.win);  nd = numel(sp.w);
+            set(H.wTr, 'XData', (0:nr-1) / max(nr-1, 1), 'YData', wf.win);
+            set(H.wTd, 'XData', (0:nd-1) / max(nd-1, 1), 'YData', sp.w / max(sp.w));
+            H.wAx(4).Title.String = sprintf('Tapers: range %s (%.2f dB), Doppler %s (%.2f dB)', ...
+                app.P.pcTaper, 10*log10(w.pcGain), app.P.dfTaper, 10*log10(sp.dfGain / w.N));
+        end
+
+        function drawAntenna(app)
+            % Array and element patterns (as in ArrayPatternExplorer) from the scene's own gains
+            cfg = app.Cache.cfg;  a = cfg.ant;  H = app.H;
+            az = -180:2:180;  el = (-90:2:90).';
+            u = sind(az) .* cosd(el);                                % direction cosine along the array
+            Gt = core.scene.arrayGains(cfg, u(:));
+            H.surfArr.update(az, el, reshape(10*log10(Gt), size(u)), 40, 'Transmit gain (dBi)');
+            H.surfEl.update(az, el, 10*log10(a.ge) * ones(size(u)), 40, 'Element gain (dBi)');
+            azc = (-90:0.1:90).';
+            [Gt, Gr] = core.scene.arrayGains(cfg, sind(azc));
+            gt = 10*log10(Gt);  gr = 10*log10(Gr);  ge = 10*log10(a.ge);
+            set(H.aTx, 'XData', azc, 'YData', gt);
+            set(H.aRx, 'XData', azc, 'YData', gr);
+            set(H.aEl, 'XData', azc([1 end]), 'YData', [ge ge]);
+            top = max(gt);
+            set(H.aBeam, 'XData', a.beamAz_deg * [1 1], 'YData', [top - 60, top + 5]);
+            tz = arrayfun(@(t) t.kin.az_deg(1), app.Cache.sc.tgt);
+            if isempty(tz)
+                set(H.aTgt, 'XData', NaN, 'YData', NaN);
+            else
+                set(H.aTgt, 'XData', tz, 'YData', 10*log10(core.scene.arrayGains(cfg, sind(tz))));
+            end
+            H.aAx.XLim = [-90 90];  H.aAx.YLim = [top - 50, top + 4];
+            lam = cfg.wave.lambda_m;
+            H.aAx.Title.String = sprintf('Azimuth cut (el = 0): %d elements, d = %.3f m = %.2f λ, %d channels of %d', ...
+                a.numElem, a.d_m, a.d_m / lam, a.numChan, a.M);
+        end
+
         function drawReadouts(app)
-            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  du = app.distU();  U = app.P.distUnit;
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  a = cfg.ant;  du = app.distU();  U = app.P.distUnit;
             app.C.roWave.Text = sprintf([ ...
                 'λ = %.4f m   PRF = %.2f Hz (whole samples per PRI)   PRI = %.3f ms\n', ...
                 'N = %d pulses, CPI = %.1f ms   T = %.1f µs (%d samples), duty %.1f %%\n', ...
@@ -444,6 +557,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 10*log10(w.pcGain), app.P.pcTaper, app.P.pcTaperPlacement, sp.nfft, stops{app.P.dopFftStep + 1}, ...
                 w.N, sp.dopRes_hz, sp.rdotRes_mps, w.prf_hz/sp.nfft, sp.rdotAmb_mps/2, sp.rdotAmb_mps, ...
                 10*log10(sp.dfGain), 10*log10(w.N));
+            app.C.roAnt.Text = sprintf([ ...
+                'd = %.3f λ, aperture %.2f m, %d channels of %d elements\n', ...
+                'Peak gains: transmit %.1f dBi, one channel %.1f dBi; total power %.0f W\n', ...
+                'Beamwidth ≈ 0.886 λ/(N d) = %.2f° at broadside'], ...
+                a.d_m / w.lambda_m, (a.numElem - 1) * a.d_m, a.numChan, a.M, ...
+                10*log10(a.numElem * a.ge), 10*log10(a.M * a.ge), a.numElem * a.Pe_w, ...
+                rad2deg(0.886 * w.lambda_m / (a.numElem * a.d_m)));
             [po, vo] = core.scene.propagate(cfg.own, cfg.sim.t0_s);
             [h, pt] = core.scene.attitude(vo, cfg.own.heading0_deg);
             app.C.roOwn.Text = sprintf('At t0: ENU (%.2f, %.2f, %.2f) km, speed %.1f m/s, heading %.1f°, pitch %.1f°', ...
@@ -523,43 +643,73 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         function buildUI(app, vis)
             app.buildFrame('Doppler Filter Explorer (IQ datacube from a target motion model)', vis);
             c = 299792458;
+            S = core.doppler.paramSchema();  ch = @(n) S(strcmp({S.name}, n)).choices;
 
             % ---------------- top bar
             T = app.L.top;
             T.RowHeight = {'1x'};
-            T.ColumnWidth = {380, 120, 330, 175, 250, '1x', 90};
-            T.ColumnSpacing = 14;
-            g = DopplerFilterExplorer.cell3(T);
-            app.addSlider(g, 'fc_hz', 'Centre frequency f_c (MHz)', struct('scale', 1e6, 'fmt', '%.0f', ...
-                'lim', [100 12000], 'box', [100 12000]));
-            g = uigridlayout(T, [2 1], 'RowHeight', {16, 26}, 'Padding', [0 4 0 0], 'RowSpacing', 2);
-            uilabel(g, 'Text', 'Wavelength λ (m)', 'FontSize', 11, 'Tooltip', 'λ = c / f_c; type a wavelength to set f_c');
-            app.C.lambda = uieditfield(g, 'numeric', 'Limits', [c/12e9 c/100e6], 'ValueDisplayFormat', '%.4f', ...
-                'ValueChangedFcn', @(h, ~) app.onControl('lambda', h.Value, false));
+            T.ColumnWidth = {330, 175, 250, 130, 330, '1x', 90};
+            T.ColumnSpacing = 12;
             g = DopplerFilterExplorer.cell3(T);
             app.addSlider(g, 't0_s', 'Scene time t_0: the CPI starts here (s)', struct('fmt', '%.1f'));
             g = DopplerFilterExplorer.cell3(T);
             app.addCheck(g, 'pcOn', 'Pulse compression (fast time)');
             app.addCheck(g, 'dfOn', 'Doppler filtering (slow time)');
-            bg = uibuttongroup(T, 'Title', 'Combine channels', 'FontSize', 10, ...
-                'SelectionChangedFcn', @(~, e) app.onControl('chanView', e.NewValue.UserData, false));
-            app.C.viewMax = uitogglebutton(bg, 'Text', 'Max over channels', 'Position', [6 6 115 24], 'UserData', 'max', ...
-                'Tooltip', 'Largest power of the channels in each cell (pre-beamforming); raises the noise floor');
-            app.C.viewMean = uitogglebutton(bg, 'Text', 'Mean over channels', 'Position', [125 6 118 24], 'UserData', 'mean', ...
-                'Tooltip', 'Average power of the channels (noncoherent); noise floor stays at 0 dB and smooths');
-            app.C.viewGroup = bg;
+            app.C.viewGroup = DopplerFilterExplorer.toggles(T, 'Combine channels', ...
+                {'Max over channels', 'Mean over channels'}, {'max', 'mean'}, [115 118], ...
+                {'Largest power of the channels in each cell (pre-beamforming); raises the noise floor', ...
+                 'Average power of the channels (noncoherent); noise floor stays at 0 dB and smooths'}, ...
+                @(v) app.onControl('chanView', v, false));
+            app.C.dimGroup = DopplerFilterExplorer.toggles(T, 'Datacube plot', {'2D', '3D'}, {'2D', '3D'}, [55 55], ...
+                {'Image (imagesc)', 'Surface (surf, interpolated shading); drag to rotate'}, ...
+                @(v) app.onControl('mapView', v, false));
+            app.C.figGroup = DopplerFilterExplorer.toggles(T, 'Main figures', ...
+                {'Scene & datacube', 'Pulse', 'Antenna'}, {'scene', 'waveform', 'antenna'}, [118 90 90], ...
+                {'Scenario and processed datacube (Simulation, Kinematics panels)', ...
+                 'Transmitted pulse, f(t), spectrum, tapers (Waveform, Signal processing panels)', ...
+                 'Array and element patterns (Antenna panel)'}, @(v) app.showView(v));
             app.C.status = uilabel(T, 'Text', '', 'FontSize', 10, 'FontColor', [0.35 0.35 0.35], 'WordWrap', 'on');
             app.C.reset = uibutton(T, 'Text', 'Reset all', 'ButtonPushedFcn', @(~, ~) app.onReset(), ...
                 'Tooltip', 'Back to the default scenario (GetParams look 1, narwal_acc geometry)');
 
-            % ---------------- left: Waveform
-            G = app.addSection('Waveform', true);
+            % ---------------- left 1: Simulation
+            G = app.addSection('Simulation', true, 'scene');
+            app.addDropdown(G, 'swerling', 'Swerling model', {'0 (nonfluctuating)', '1', '2', '3', '4'}, {0, 1, 2, 3, 4});
+            gr = app.addRowGrid(G, {'1x', '1x'});
+            uibutton(gr, 'Text', 'Randomize RCS draw', 'ButtonPushedFcn', @(~, ~) app.randomizeRcs(), ...
+                'Tooltip', 'New Swerling fluctuation draw (one per CPI); the noise stays the same');
+            uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
+                'Tooltip', 'New receiver-noise realization');
+            app.addCheck(G, 'noiseOn', 'Receiver noise (unit power per sample)');
+            app.addCheck(G, 'eclipseOn', 'Eclipsing: receiver off while transmitting');
+            app.addCheck(G, 'fastTimeDop', 'Doppler shift within each pulse (range-Doppler coupling)');
+            app.addDropdown(G, 'distUnit', 'Distance unit', {'km', 'nmi'}, {'km', 'nmi'});
+
+            % ---------------- left 2: Antenna
+            G = app.addSection('Antenna', false, 'antenna');
+            app.addSlider(G, 'beamAz_deg', 'Beam azimuth from the nose (°): targets sit relative to it', struct('fmt', '%.1f'));
+            app.addSlider(G, 'numElem', 'Array elements', struct('fmt', '%.0f', 'lim', [2 128]));
+            app.addSlider(G, 'numChan', 'Receive channels (subarrays)', struct('fmt', '%.0f', 'lim', [1 64], ...
+                'tip', 'Receive channels = subarrays of elements/channels elements. More channels make every update slower.'));
+            app.addSlider(G, 'elemSpacing_m', 'Element spacing (m)', struct('fmt', '%.3f', 'lim', [0.05 2]));
+            app.addSlider(G, 'elemPower_w', 'Power per element (W)', struct('fmt', '%.0f', 'lim', [1 1000]));
+            app.addSlider(G, 'elemGain_db', 'Element gain (dB, isotropic pattern)', struct('fmt', '%.1f', 'lim', [-10 10]));
+            app.addSlider(G, 'noiseFigure_db', 'Noise figure (dB)', struct('fmt', '%.1f', 'lim', [0 15]));
+            app.addSlider(G, 'sysLoss_db', 'System losses (dB)', struct('fmt', '%.1f', 'lim', [0 20]));
+            app.addSlider(G, 'atmLoss_dbpkm', 'Atmospheric loss (dB/km, one way)', struct('fmt', '%.4f', 'lim', [0 0.02]));
+            app.C.roAnt = app.addReadout(G, 3);
+
+            % ---------------- left 3: Waveform
+            G = app.addSection('Waveform', false, 'waveform');
+            app.addSlider(G, 'fc_hz', 'Centre frequency f_c (MHz)', struct('scale', 1e6, 'fmt', '%.0f', ...
+                'lim', [100 12000], 'box', [100 12000]));
+            app.C.lambda = app.addNumberBox(G, 'Wavelength λ (m)', [c/12e9 c/100e6], '%.4f', ...
+                @(v) app.onControl('lambda', v, false), 'λ = c / f_c; type a wavelength to set f_c');
             app.addSlider(G, 'prf_hz', 'PRF (Hz)', struct('fmt', '%.0f', 'lim', [200 5000]));
             app.addSlider(G, 'cpi_s', 'CPI (ms): sets the number of pulses N', struct('scale', 1e-3, 'fmt', '%.0f', 'lim', [5 1000]));
             app.addSlider(G, 'duty', 'Duty cycle (%): pulse width T = duty x PRI', struct('scale', 0.01, 'fmt', '%.0f', 'lim', [1 40]));
             app.addSlider(G, 'bw_hz', 'Bandwidth B (MHz)', struct('scale', 1e6, 'fmt', '%.2f', 'lim', [0.05 20]));
             app.addSlider(G, 'osf', 'Oversampling f_s / B', struct('fmt', '%.0f'));
-            S = core.doppler.paramSchema();  ch = @(n) S(strcmp({S.name}, n)).choices;
             app.addDropdown(G, 'modulation', 'Modulation', {'Rectangular', 'LFM', 'Tangent NLFM', 'Phase code'}, ch('modulation'));
             app.addDropdown(G, 'chirpDir', 'Chirp direction', {'Up', 'Down'}, ch('chirpDir'));
             app.addSlider(G, 'nlfm_a', 'NLFM mix a (0 = LFM)', struct('fmt', '%.2f'));
@@ -568,8 +718,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(G, 'codeLen', 'Code length (chips)', struct('fmt', '%.0f'));
             app.C.roWave = app.addReadout(G, 5);
 
-            % ---------------- left: Signal processing
-            G = app.addSection('Signal processing', true);
+            % ---------------- left 4: Signal processing
+            G = app.addSection('Signal processing', false, 'waveform');
             wins = ch('pcTaper');
             app.addSubhead(G, 'Pulse compression (fast time)');
             app.addDropdown(G, 'pcTaper', 'Range taper', wins, wins);
@@ -580,8 +730,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             sl.MajorTicks = 0:4;  sl.MajorTickLabels = {'N', '2^k', '2x', '4x', '8x'};
             app.C.roProc = app.addReadout(G, 5);
 
-            % ---------------- left: Kinematics
-            G = app.addSection('Kinematics', true);
+            % ---------------- left 5: Kinematics
+            G = app.addSection('Kinematics', true, 'scene');
             app.addSubhead(G, 'Ownship (state at t = 0; the nose follows the velocity)');
             km = struct('scale', 1e3, 'fmt', '%.1f');
             app.addSlider(G, 'ownE_m', 'East (km)', setf(km, 'lim', [-300 300]));
@@ -596,8 +746,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(G, 'ownAN_mps2', 'Acceleration North (m/s²)', acc);
             app.addSlider(G, 'ownAU_mps2', 'Acceleration Up (m/s²)', acc);
             app.C.roOwn = app.addReadout(G, 2);
-            app.addSlider(G, 'beamAz_deg', 'Beam azimuth from the nose (°)', struct('fmt', '%.1f'));
-            app.addSubhead(G, 'Targets (state at t = 0, placed relative to the beam)');
+            app.addSubhead(G, 'Targets (state at t = 0; placed relative to the beam)');
             gr = app.addRowGrid(G, {'1x', 70, 70});
             app.C.tgtSel = uidropdown(gr, 'Items', {'Target 1'}, 'ItemsData', {1}, ...
                 'ValueChangedFcn', @(h, ~) app.selectTarget(h.Value), 'Tooltip', 'Target whose settings the sliders show');
@@ -618,31 +767,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(G, 'rcs_dbsm', 'RCS (dBsm)', tg(struct('fmt', '%.1f', 'lim', [-20 50])));
             app.C.roTgt = app.addReadout(G, 9);
 
-            % ---------------- left: Simulation & antenna
-            G = app.addSection('Simulation & antenna', false);
-            app.addDropdown(G, 'swerling', 'Swerling model', {'0 (nonfluctuating)', '1', '2', '3', '4'}, {0, 1, 2, 3, 4});
-            gr = app.addRowGrid(G, {'1x', '1x'});
-            uibutton(gr, 'Text', 'Randomize RCS draw', 'ButtonPushedFcn', @(~, ~) app.randomizeRcs(), ...
-                'Tooltip', 'New Swerling fluctuation draw (one per CPI); the noise stays the same');
-            uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
-                'Tooltip', 'New receiver-noise realization');
-            app.addCheck(G, 'noiseOn', 'Receiver noise (unit power per sample)');
-            app.addCheck(G, 'eclipseOn', 'Eclipsing: receiver off while transmitting');
-            app.addCheck(G, 'fastTimeDop', 'Doppler shift within each pulse (range-Doppler coupling)');
-            app.addSubhead(G, 'Antenna and range equation');
-            app.addSlider(G, 'numElem', 'Array elements', struct('fmt', '%.0f', 'lim', [2 128]));
-            app.addSlider(G, 'numChan', 'Receive channels (subarrays)', struct('fmt', '%.0f', 'lim', [1 64], ...
-                'tip', 'Receive channels = subarrays of elements/channels elements. More channels make every update slower.'));
-            app.addSlider(G, 'elemSpacing_m', 'Element spacing (m)', struct('fmt', '%.3f', 'lim', [0.05 2]));
-            app.addSlider(G, 'elemPower_w', 'Power per element (W)', struct('fmt', '%.0f', 'lim', [1 1000]));
-            app.addSlider(G, 'elemGain_db', 'Element gain (dB)', struct('fmt', '%.1f', 'lim', [-10 10]));
-            app.addSlider(G, 'noiseFigure_db', 'Noise figure (dB)', struct('fmt', '%.1f', 'lim', [0 15]));
-            app.addSlider(G, 'sysLoss_db', 'System losses (dB)', struct('fmt', '%.1f', 'lim', [0 20]));
-            app.addSlider(G, 'atmLoss_dbpkm', 'Atmospheric loss (dB/km, one way)', struct('fmt', '%.4f', 'lim', [0 0.02]));
-            app.addSubhead(G, 'Display');
-            app.addDropdown(G, 'distUnit', 'Distance unit', {'km', 'nmi'}, {'km', 'nmi'});
-
-            % ---------------- scenario
+            % ---------------- view "scene": scenario
             g = uigridlayout(app.L.scene, [2 3], 'RowHeight', {26, '1x'}, 'ColumnWidth', {50, 140, '1x'}, ...
                 'Padding', [4 4 4 4], 'RowSpacing', 2);
             uilabel(g, 'Text', 'View', 'FontSize', 11);
@@ -655,8 +780,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             view(ax, -20, 45);
             xlabel(ax, 'East (km)');  ylabel(ax, 'North (km)');  zlabel(ax, 'Up (km)');
             H.scene = ax;
-            n = 1 + DopplerFilterExplorer.maxT;
-            for o = 1:n
+            for o = 1:1 + DopplerFilterExplorer.maxT
                 col = app.objColor(o);
                 H.trk(o)  = scatter3(ax, NaN, NaN, NaN, 10, col, 'filled', 'HandleVisibility', 'off');
                 H.cpi(o)  = plot3(ax, NaN, NaN, NaN, '-', 'Color', col, 'LineWidth', 3, 'HandleVisibility', 'off');
@@ -670,28 +794,78 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             H.sceneTxt = text(ax, 0.02, 0.97, '', 'Units', 'normalized', 'FontSize', 10, 'FontWeight', 'bold', ...
                 'VerticalAlignment', 'top');
 
-            % ---------------- map
+            % ---------------- view "scene": processed datacube (x = range rate, y = range)
             g = uigridlayout(app.L.map, [1 1], 'Padding', [4 4 4 4]);
             ax = uiaxes(g);
             ui.SignalChainAppBase.styleAxes(ax);
             grid(ax, 'off');
             H.img = imagesc(ax, [0 1], [0 1], zeros(2));
+            H.surf = surf(ax, NaN(2), NaN(2), NaN(2), NaN(2), 'EdgeColor', 'none', 'FaceColor', 'interp', ...
+                'Visible', 'off');
             ax.YDir = 'normal';
             colormap(ax, parula(256));
             H.cbar = colorbar(ax);
-            H.ecl = patch(ax, NaN(1, 4), NaN(1, 4), [0.6 0.6 0.6], 'FaceAlpha', 0.45, 'EdgeColor', 'none');
-            H.runamb = plot(ax, [NaN NaN], [NaN NaN], 'w--', 'LineWidth', 1.5);
-            H.runambTxt = text(ax, NaN, NaN, '', 'Color', 'w', 'FontSize', 10, 'HorizontalAlignment', 'right', ...
-                'VerticalAlignment', 'top');
-            for k = 1:DopplerFilterExplorer.maxT
-                H.truMk(k)  = plot(ax, NaN, NaN, 'o', 'MarkerSize', 15, 'Color', 'w', 'LineWidth', 1.5);
-                H.measMk(k) = plot(ax, NaN, NaN, '+', 'MarkerSize', 10, 'Color', [1 0.1 0.1], 'LineWidth', 1.5);
-                H.tgtTxt(k) = text(ax, NaN, NaN, sprintf('  %d', k), 'Color', 'w', 'FontSize', 10, 'FontWeight', 'bold');
-            end
-            text(ax, 0.97, 0.02, 'o truth at CPI centre    + measured', 'Units', 'normalized', ...
-                'Color', 'w', 'FontSize', 9, 'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom');
             H.cbar.Label.String = 'dB (noise power = 0 dB per channel)';
+            zlabel(ax, 'dB');
+            H.ecl = patch(ax, NaN(1, 4), NaN(1, 4), [0.6 0.6 0.6], 'FaceAlpha', 0.45, 'EdgeColor', 'none');
+            H.runamb = plot3(ax, [NaN NaN], [NaN NaN], [0 0], 'w--', 'LineWidth', 1.5);
+            H.runambTxt = text(ax, NaN, NaN, '', 'Color', 'w', 'FontSize', 10, 'HorizontalAlignment', 'left', ...
+                'VerticalAlignment', 'top');
+            truSty = {'s', 'MarkerSize', 14, 'Color', 'w', 'LineWidth', 1.5};
+            measSty = {'o', 'MarkerSize', 7, 'Color', [0.9 0 0], 'MarkerFaceColor', [0.9 0 0]};
+            for k = 1:DopplerFilterExplorer.maxT
+                H.truMk(k)  = plot3(ax, NaN, NaN, NaN, truSty{:});
+                H.measMk(k) = plot3(ax, NaN, NaN, NaN, measSty{:});
+                H.tgtTxt(k) = text(ax, NaN, NaN, sprintf('   %d', k), 'Color', 'w', 'FontSize', 10, 'FontWeight', 'bold');
+            end
+            H.legTru = plot(ax, NaN, NaN, truSty{:});
+            legend(ax, [H.legTru, plot(ax, NaN, NaN, measSty{:})], ...
+                {'Truth (folded, CPI centre)', 'Measured peak (interpolated)'}, 'Location', 'northeast', ...
+                'TextColor', 'w', 'Color', [0.15 0.15 0.25], 'EdgeColor', [0.6 0.6 0.6], 'AutoUpdate', 'off');
             H.map = ax;
+
+            % ---------------- view "waveform": the pulse
+            vw = app.addView('waveform');
+            p = uipanel(vw, 'Title', 'Pulse: Waveform and Signal processing panels');
+            tl = tiledlayout(p, 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+            for k = 1:4, H.wAx(k) = ui.SignalChainAppBase.styleAxes(nexttile(tl, k)); end
+            H.wRe  = plot(H.wAx(1), NaN, NaN, '-', 'Color', [0 0.45 0.74]);
+            H.wEnv = plot(H.wAx(1), NaN, NaN, 'k-', 'LineWidth', 1.2);
+            H.wRef = plot(H.wAx(1), NaN, NaN, '--', 'Color', [0.85 0.33 0.10], 'LineWidth', 1.2);
+            legend(H.wAx(1), [H.wRe, H.wEnv, H.wRef], {'Re s(t)', '|s(t)| transmitted', '|r(t)| receive filter'}, ...
+                'Location', 'southeast', 'AutoUpdate', 'off');
+            xlabel(H.wAx(1), 't (µs)');
+            H.wFi = plot(H.wAx(2), NaN, NaN, '-', 'Color', [0.2 0.6 0.2], 'LineWidth', 1.4);
+            xlabel(H.wAx(2), 't (µs)');
+            H.wSp = plot(H.wAx(3), NaN, NaN, '-', 'Color', [0.4 0.2 0.6]);
+            H.wB  = plot(H.wAx(3), NaN, NaN, 'k--');
+            xlabel(H.wAx(3), 'f (MHz)');  ylabel(H.wAx(3), 'dB');
+            H.wTd = plot(H.wAx(4), NaN, NaN, '-', 'Color', [0.85 0.33 0.10], 'LineWidth', 1.4);
+            H.wTr = plot(H.wAx(4), NaN, NaN, '--', 'Color', [0 0.45 0.74], 'LineWidth', 2);
+            legend(H.wAx(4), [H.wTr, H.wTd], {'Range taper across the pulse', 'Doppler taper across the CPI'}, ...
+                'Location', 'south', 'AutoUpdate', 'off');
+            xlabel(H.wAx(4), 'Position (fraction of the pulse / of the CPI)');  ylabel(H.wAx(4), 'Weight');
+            H.wAx(4).XLim = [0 1];  H.wAx(4).YLim = [0 1.05];
+
+            % ---------------- view "antenna": patterns
+            va = app.addView('antenna');
+            va.ColumnWidth = {'1x', '1x', '1.2x'};  va.ColumnSpacing = 6;
+            p1 = uipanel(va, 'Title', 'Transmit array pattern (all elements, steered to the beam)');
+            p2 = uipanel(va, 'Title', 'Element gain pattern');
+            p3 = uipanel(va, 'Title', 'Gains along azimuth');
+            H.surfArr = ui.PatternSurface3D(uiaxes(uigridlayout(p1, [1 1], 'Padding', [2 2 2 2])));
+            H.surfEl  = ui.PatternSurface3D(uiaxes(uigridlayout(p2, [1 1], 'Padding', [2 2 2 2])));
+            ax = uiaxes(uigridlayout(p3, [1 1], 'Padding', [4 4 4 4]));
+            ui.SignalChainAppBase.styleAxes(ax);
+            H.aTx = plot(ax, NaN, NaN, '-', 'Color', [0 0.45 0.74], 'LineWidth', 1.4);
+            H.aRx = plot(ax, NaN, NaN, '-', 'Color', [0.47 0.67 0.19], 'LineWidth', 1.2);
+            H.aEl = plot(ax, NaN, NaN, '--', 'Color', [0.4 0.4 0.4], 'LineWidth', 1.2);
+            H.aBeam = plot(ax, NaN, NaN, 'k-.');
+            H.aTgt = plot(ax, NaN, NaN, 'o', 'MarkerSize', 7, 'Color', [0.9 0 0], 'MarkerFaceColor', [0.9 0 0]);
+            legend(ax, [H.aTx, H.aRx, H.aEl, H.aBeam, H.aTgt], {'Transmit (whole array)', 'Receive (one channel)', ...
+                'Element', 'Beam centre', 'Targets at t_0'}, 'Location', 'southwest', 'AutoUpdate', 'off');
+            xlabel(ax, 'Azimuth from the nose (°, + right)');  ylabel(ax, 'Gain (dBi)');
+            H.aAx = ax;
 
             % ---------------- cuts
             H.tabRange = uitab(app.L.bottom, 'Title', 'Range cut (matched-filter response)');
@@ -699,6 +873,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             [H.rc, H.rcLine, H.rcTru, H.rcTxt] = DopplerFilterExplorer.cutAxes(H.tabRange, 'Range');
             [H.dc, H.dcLine, H.dcTru, H.dcTxt] = DopplerFilterExplorer.cutAxes(H.tabDop, 'Range rate (m/s)');
             app.H = H;
+            app.showView('scene');
         end
 
         function onReset(app)
@@ -712,6 +887,23 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             g = uigridlayout(T, [1 3], 'ColumnWidth', {'1x', '1x', 80}, 'RowHeight', {0}, ...
                 'Padding', [0 0 0 0], 'RowSpacing', 2, 'ColumnSpacing', 6);
             g.UserData = 0;
+        end
+
+        function bg = toggles(T, title, labels, data, widths, tips, cb)
+            % A titled row of mutually exclusive toggle buttons; cb(value) on a change.
+            bg = uibuttongroup(T, 'Title', title, 'FontSize', 10, ...
+                'SelectionChangedFcn', @(~, e) cb(e.NewValue.UserData));
+            x = 6;
+            for k = 1:numel(labels)
+                uitogglebutton(bg, 'Text', labels{k}, 'Position', [x 6 widths(k) 24], 'UserData', data{k}, ...
+                    'Tooltip', tips{k});
+                x = x + widths(k) + 4;
+            end
+        end
+
+        function selectToggle(bg, value)
+            b = findobj(bg.Children, 'UserData', value);
+            if ~isempty(b) && bg.SelectedObject ~= b, bg.SelectedObject = b; end
         end
 
         function [ax, ln, tru, txt] = cutAxes(tab, xl)
@@ -728,6 +920,23 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 'VerticalAlignment', 'top');
             text(ax, 0.99, 0.98, 'red dashed: truth (folded, CPI centre)', 'Units', 'normalized', 'FontSize', 9, ...
                 'Color', [0.8 0 0], 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top');
+        end
+
+        function [Z, yd, xd] = maxPool(A, y, x, nyMax, nxMax)
+            % Shrink A (rows along y, columns along x) to at most nyMax x nxMax by taking the
+            % maximum of each block, so peaks survive; yd, xd = block centres.
+            qy = max(1, ceil(size(A, 1) / nyMax));  qx = max(1, ceil(size(A, 2) / nxMax));
+            ny = ceil(size(A, 1) / qy);  nx = ceil(size(A, 2) / qx);
+            B = -Inf(ny * qy, nx * qx);  B(1:size(A,1), 1:size(A,2)) = A;
+            Z = max(max(reshape(B, qy, ny, qx, nx), [], 1), [], 3);
+            Z = reshape(Z, ny, nx);
+            yd = DopplerFilterExplorer.blockCentres(y(:), qy, ny);
+            xd = DopplerFilterExplorer.blockCentres(x(:), qx, nx).';
+        end
+
+        function c = blockCentres(v, q, n)
+            idx = min((0:n-1).' * q + (q + 1)/2, numel(v));
+            c = interp1(1:numel(v), v, idx);
         end
 
         function lim = sceneLimits(objs, tEnd)

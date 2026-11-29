@@ -108,6 +108,32 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyError(@() a.setParam('prf_hz', 1e6), 'doppler:badParam');
         end
 
+        function a08_mapOrientation3dAndViews(tc)
+            a = tc.App;
+            r = a.result();  H = a.H;
+            tc.verifyEqual(H.img.XData, [r.cfg.sp.rdot_mps(end) r.cfg.sp.rdot_mps(1)], 'AbsTol', 1e-9);  % x = range rate
+            tc.verifyEqual(H.img.YData, [0 r.cfg.wave.range_m(end)/1e3], 'AbsTol', 1e-9);              % y = range (km)
+            a.setParam('mapView', '3D');
+            tc.verifyEqual(a.Timing.level, 4);
+            tc.verifyTrue(strcmp(H.surf.Visible, 'on') && strcmp(H.img.Visible, 'off'));
+            tc.verifyLessThanOrEqual(size(H.surf.ZData), [400 256]);
+            tc.verifyEqual(max(H.surf.ZData(:)), max(10*log10(r.P(:))), 'AbsTol', 1e-9);   % max pooling keeps the peak
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.snapshot(fullfile(root, 'out', 'doppler_map3d.png'));
+            a.showFigures('waveform');
+            tc.verifyFalse(a.Stale.waveform);
+            a.snapshot(fullfile(root, 'out', 'doppler_pulse.png'));
+            a.showFigures('antenna');
+            tc.verifyFalse(a.Stale.antenna);
+            g = 10*log10(60 * 0.2);
+            tc.verifyEqual(max(H.aTx.YData), g, 'AbsTol', 1e-6);      % N g_e at the beam centre
+            a.snapshot(fullfile(root, 'out', 'doppler_antenna.png'));
+            a.setParam('numElem', 40);                                % stale -> redrawn while shown
+            tc.verifyEqual(max(H.aTx.YData), 10*log10(40 * 0.2), 'AbsTol', 1e-6);
+            a.showFigures('scene');
+            fprintf('a08 map x = range rate, y = range; 3D surface %dx%d; pulse and antenna views drawn\n', size(H.surf.ZData));
+        end
+
         function a07_updateRatesAndSnapshot(tc)
             a = tc.App;
             root = fileparts(fileparts(mfilename('fullpath')));

@@ -10,6 +10,7 @@ C = {
 'chanView'     ''      'max'        []     []     []    {'max','mean','channel'} 'display' 'Blaine 2026-11-28' 'Map from the channels: max over channels, mean power, or one channel'
 'chanSel'      ''      1            1      256    1     {}  'display'  'spec' 'Channel shown when chanView = channel'
 'distUnit'     ''      'km'         []     []     []    {'km','nmi'} 'display' 'user' 'Unit of displayed distances'
+'mapView'      ''      '2D'         []     []     []    {'2D','3D'} 'display' 'Blaine 2026-11-29' 'Processed datacube as an image (2D) or a surface (3D)'
 };
 S = [core.scene.paramSchema(); core.scene.schemaTable(C)];
 end

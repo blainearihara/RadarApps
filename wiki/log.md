@@ -81,3 +81,10 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Lessons: noise RandStream mrg32k3a → threefry (161 → 16 ms); 3-D minor grid ~50 ms a frame;
   hidden uifigure needs a warm-up exportapp ([[matlab-mcp]], [[ui-style]]).
 - Left: update rate 240 ms at 20 channels; M3 (cuts, table, presets), M4 (script, README, guide).
+
+## [2026-11-29] session | App 4 layout revisions after Blaine tried M2
+- Map: range rate across, range up; 2D/3D (surf) toggle; legend; truth white square, measured red
+  dot. f_c/λ into Waveform; sections Simulation, Antenna, Waveform, Signal processing, Kinematics.
+- Main figures now follow the open section (scene/datacube, pulse, antenna patterns); new views in
+  `ui.SignalChainAppBase` ([[signal-chain-app-base]], [[doppler-filter-app]]).
+- 109/109 pass; update 180–230 ms (2D), ~200 ms (3D) after warm-up.

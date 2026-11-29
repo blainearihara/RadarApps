@@ -1,7 +1,7 @@
 ---
 status: active
-updated: 2026-11-28
-verified: 2026-11-28
+updated: 2026-11-29
+verified: 2026-11-29
 files: [apps/DopplerFilterExplorer.m, +ui/SignalChainAppBase.m, +core/+scene/, +core/+doppler/, tests/SceneCoreTest.m, tests/DopplerCoreTest.m, tests/DopplerAppSmokeTest.m]
 tags: [app, doppler, datacube, motion-model]
 ---
@@ -53,25 +53,45 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
 - Confirmed: PRF snapped to whole samples; nose follows velocity; channel phase relative to the
   beam ([[scene-fresh-motion-model]]).
 
-## Layout (M2) — [[signal-chain-app-base]]
-- Top bar: f_c slider + box (MHz) and λ box (linked), scene time t0, checkboxes Pulse compression
-  / Doppler filtering, Max | Mean toggle, update-time status, Reset all.
-- Left accordion: Waveform · Signal processing (tapers, Doppler FFT size slider with stops
-  N / 2^k / 2x / 4x / 8x) · Kinematics (ownship ENU p/v/a; beam azimuth; target selector + Add /
-  Remove; target range, azimuth offset, elevation, ENU v/a, RCS) · Simulation & antenna (Swerling,
-  Randomize, New noise, noise / eclipse / fast-time Doppler, array and range-equation terms,
-  km / nmi). Read-outs under each section (target: t0 and CPI-centre truth, folding, SNR, errors).
+## Revisions Blaine asked for after using M2 (2026-11-29)
+- Datacube map: **x = range rate, y = range** (0 at the bottom); **2D (imagesc) / 3D (surf, shading
+  interp)** toggle; a legend; truth = **white square**, measured = **solid red circle**.
+- f_c and λ moved from the top bar into the **Waveform** section.
+- Sections reordered: **Simulation** first, **Antenna** (its own section) second, then Waveform,
+  Signal processing, Kinematics. (Claude also moved the beam azimuth into Antenna.)
+- **Main figures follow the open section:** Simulation/Kinematics → scene + datacube;
+  Waveform/Signal processing → the pulse (s(t), f(t), spectrum, as in MFE; plus the two tapers);
+  Antenna → array and element patterns (PatternSurface3D, as in APE) and an azimuth cut.
+
+## Layout (M2, revised 2026-11-29) — [[signal-chain-app-base]]
+- Top bar: scene time t0, Pulse compression / Doppler filtering checkboxes, Max | Mean over
+  channels, 2D | 3D datacube plot, Main figures (Scene & datacube | Pulse | Antenna), update time,
+  Reset all.
+- Left accordion: Simulation (Swerling, Randomize RCS draw, New noise, noise / eclipse /
+  fast-time Doppler, km / nmi) · Antenna (beam azimuth, elements, channels, spacing, power, gain,
+  NF, losses) · Waveform (f_c + λ, PRF, CPI, duty, B, osf, modulation) · Signal processing (tapers,
+  Doppler FFT size N / 2^k / 2x / 4x / 8x) · Kinematics (ownship ENU p/v/a; targets: selector +
+  Add / Remove, range, azimuth offset, elevation, ENU v/a, RCS). Read-outs under each section.
 - Scenario: 3-D ENU in the ScenarioGenerator style (faded track from t = 0 to t0, black-edged
   marker, fixed-length velocity arrow, drop/projection lines, LOS lines, dash-dot beam centre),
   view(−20, 45); View dropdown zooms on the ownship or a target to show its CPI track.
-- Map: range × range rate (or pulse index without Doppler filtering), dB with noise = 0 dB, eclipse
-  shaded, R_unamb marked, truth ○ and measured + per target. Tabs: range cut and Doppler cut
-  through the selected target's peak.
+- Map: range rate (or pulse index without Doppler filtering) across, range up, dB with noise =
+  0 dB, eclipse band shaded, R_unamb marked; truth □ (white; black over the 3-D surface) and
+  measured ● (red) per target, with a legend. 3D: surface max-pooled to ≤ 400 × 256 cells (peaks
+  kept, a08). Tabs: range cut and Doppler cut through the selected target's peak.
+- Pulse view: Re s(t) with |s| and the receive-filter |r|, f(t) (phase for codes), spectrum with
+  ±B/2, range and Doppler tapers with their losses. Antenna view: transmit pattern (3-D),
+  element pattern (3-D, isotropic), azimuth cut (transmit, one channel, element, beam, targets).
+  Views not shown are redrawn only when opened (stale flags).
 - Recompute levels: full · from PC · from DF · map only (only what the changed group needs).
 - Scripting: `setTarget`, `addTarget`, `removeTarget`, `selectTarget`, `setSceneView`, `showTab`,
-  `randomizeRcs`, `newNoise`, `result`, `timeParamUpdates`.
+  `showFigures`, `randomizeRcs`, `newNoise`, `result`, `timeParamUpdates`.
 
-## Update rates (visible figure, display awake, 2026-11-28)
+## Update rates (visible figure, display awake)
+2026-11-29 after the revisions, warmed up: full recompute (t0) 180–230 ms in 2D, ~200 ms in 3D;
+map only (3D) ~105 ms. First updates after opening run ~2x slower.
+
+2026-11-28:
 Full recompute (e.g. t0 slider) 240 ms at 20 channels, 177 ms at 10, 123 ms at 5; from Doppler
 filtering 138 ms; map only 81 ms. Compute part at 20 channels ≈ 90 ms (cube 33–41, PC 18–21, DF
 20–25, map 6–11); the rest is rendering and control sync. Well short of ~30/s: the channel slider is
