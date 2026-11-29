@@ -88,3 +88,11 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Main figures now follow the open section (scene/datacube, pulse, antenna patterns); new views in
   `ui.SignalChainAppBase` ([[signal-chain-app-base]], [[doppler-filter-app]]).
 - 109/109 pass; update 180–230 ms (2D), ~200 ms (3D) after warm-up.
+
+## [2026-11-29] session | App 4: global plot dimension/scale, antenna tabs, grids, zoom
+- Plot dimension (2D/3D, default 3D) and Plot scale (dB/linear) toggles for every plot with both
+  forms; grid + minor grid and zoom on all plots ([[ui-style]]).
+- Antenna view: tabs (geometry in m, element pattern, u-v, array pattern; 2D = az/el cuts ±180°)
+  beside gains along azimuth. Scene zoom selector removed; dashed LOS per target ([[doppler-filter-app]]).
+- 109/109 pass in batches; full runTests in one MCP call crashed MATLAB ([[matlab-mcp]]).
+  Update ~235 ms with minor grids.

@@ -10,7 +10,8 @@ C = {
 'chanView'     ''      'max'        []     []     []    {'max','mean','channel'} 'display' 'Blaine 2026-11-28' 'Map from the channels: max over channels, mean power, or one channel'
 'chanSel'      ''      1            1      256    1     {}  'display'  'spec' 'Channel shown when chanView = channel'
 'distUnit'     ''      'km'         []     []     []    {'km','nmi'} 'display' 'user' 'Unit of displayed distances'
-'mapView'      ''      '2D'         []     []     []    {'2D','3D'} 'display' 'Blaine 2026-11-29' 'Processed datacube as an image (2D) or a surface (3D)'
+'plotDim'      ''      '3D'         []     []     []    {'2D','3D'} 'display' 'Blaine 2026-11-29' 'Plot dimension for every plot that has both: datacube image/surface, array geometry, element and array patterns (3D or az/el cuts)'
+'plotScale'    ''      'dB'         []     []     []    {'dB','linear'} 'display' 'Blaine 2026-11-29' 'Plot scale for every power/gain plot: dB or linear'
 };
 S = [core.scene.paramSchema(); core.scene.schemaTable(C)];
 end

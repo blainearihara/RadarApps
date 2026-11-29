@@ -87,7 +87,6 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.setParam('distUnit', 'nmi');
             tc.verifyEqual(a.Spec.t_range_m.scale, 1852);
             tc.verifyEqual(a.Spec.t_range_m.ed.Value, 60, 'AbsTol', 1e-9);   % 111.12 km = 60 nmi
-            for v = {'Ownship', 'Target 1', 'Scene'}, a.setSceneView(v{1}); end
             a.showTab('doppler');  a.showTab('range');
             a.setParam('swerling', 1);
             f1 = a.result().truth.swFactor;
@@ -110,10 +109,11 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
 
         function a08_mapOrientation3dAndViews(tc)
             a = tc.App;
+            a.setParam('plotDim', '2D');
             r = a.result();  H = a.H;
             tc.verifyEqual(H.img.XData, [r.cfg.sp.rdot_mps(end) r.cfg.sp.rdot_mps(1)], 'AbsTol', 1e-9);  % x = range rate
             tc.verifyEqual(H.img.YData, [0 r.cfg.wave.range_m(end)/1e3], 'AbsTol', 1e-9);              % y = range (km)
-            a.setParam('mapView', '3D');
+            a.setParam('plotDim', '3D');
             tc.verifyEqual(a.Timing.level, 4);
             tc.verifyTrue(strcmp(H.surf.Visible, 'on') && strcmp(H.img.Visible, 'off'));
             tc.verifyLessThanOrEqual(size(H.surf.ZData), [400 256]);
@@ -130,6 +130,12 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.snapshot(fullfile(root, 'out', 'doppler_antenna.png'));
             a.setParam('numElem', 40);                                % stale -> redrawn while shown
             tc.verifyEqual(max(H.aTx.YData), 10*log10(40 * 0.2), 'AbsTol', 1e-6);
+            for t = {'geometry', 'element', 'uv', 'array'}, a.showTab(t{1}); end
+            a.setParams(struct('plotDim', '2D', 'plotScale', 'linear'));          % cuts, linear gains
+            tc.verifyEqual(max(H.arAzL.YData), 40 * 0.2, 'RelTol', 1e-6);
+            tc.verifyEqual(H.map.CLim(1), 0);
+            a.snapshot(fullfile(root, 'out', 'doppler_antenna_2d_linear.png'));
+            a.setParams(struct('plotDim', '3D', 'plotScale', 'dB'));
             a.showFigures('scene');
             fprintf('a08 map x = range rate, y = range; 3D surface %dx%d; pulse and antenna views drawn\n', size(H.surf.ZData));
         end

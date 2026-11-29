@@ -19,6 +19,8 @@ it, 2026-11-28). Subclass of [[teaching-app-base]].
   header folds the section; opening it shows its view, and the sections of the visible view are
   highlighted.
 - `addNumberBox(G, label, lim, fmt, cb, tip)`: one-row labelled box (e.g. λ linked to f_c).
+- `styleAxes(ax)`: hold, box, grid and minor grid on all axes, `Layer` top; default zoom/pan/
+  rotate interactions left on (Blaine 2026-11-29).
 - Schema-driven controls: `addSlider(G, name, label, o)` (o: scale = SI per display unit, fmt,
   lim, box, step, target, tip; snaps to the schema `step`), `addDropdown`, `addCheck`,
   `addReadout`, `addSubhead`, `addRowGrid`. Target fields use keys `t_<name>`.

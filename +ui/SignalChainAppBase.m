@@ -289,8 +289,13 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
         end
 
         function ax = styleAxes(ax)
-            hold(ax, 'on');  grid(ax, 'on');  box(ax, 'on');
+            % Every plot: hold, box, grid and minor grid on, zoom/pan/rotate left enabled
+            % (Blaine 2026-11-29).
+            hold(ax, 'on');  box(ax, 'on');
+            set(ax, 'XGrid', 'on', 'YGrid', 'on', 'ZGrid', 'on', ...
+                'XMinorGrid', 'on', 'YMinorGrid', 'on', 'ZMinorGrid', 'on');
             ax.FontSize = 10;
+            ax.Layer = 'top';
         end
 
         function v = snapTo(v, lim, step)

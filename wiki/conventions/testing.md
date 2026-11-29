@@ -7,8 +7,8 @@ tags: [convention, testing]
 ---
 # Testing
 
-- Run: `setupPaths; runTests` (headless: `matlab -batch "runTests"`). 109 tests, 108 s, all pass
-  (2026-11-29). `runTests` errors if any test file fails to load (MATLAB only warns otherwise).
+- Run: `setupPaths; runTests` (headless: `matlab -batch "runTests"`). 109 tests, all pass
+  (2026-11-29, run in three batches: see [[matlab-mcp]]). `runTests` errors if any test file fails to load (MATLAB only warns otherwise).
 - Show the numbers: tests print measured values, so a run doubles as a report.
 
 ## What the tests check

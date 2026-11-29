@@ -41,13 +41,20 @@ the existing ones ("a similar user interface and overall style" — Blaine, FFT 
   Opening a section switches the main figures to that section's view.
 - (2026-11-29) Range–Doppler maps: **range rate across, range up from 0**; 2D image or 3D surface
   (shading interp) toggle; markers truth = white square, measured = filled red circle, with a legend.
+- (2026-11-29) **Global Plot dimension (2D | 3D) and Plot scale (dB | linear)** toggles apply to
+  every plot that has both forms; plots with one form keep it. **Grid + minor grid on every plot,
+  every plot zoomable.** Antenna figures follow APE's tab set: geometry, element pattern, u-v,
+  array pattern (2D = az cut above el cut, ±180°).
 
 ## Rendering costs measured (2026-11-28, App 4)
-- Minor grid on a 3-D uiaxes: ~50 ms per frame (removed). WordWrap on labels ~14 ms each.
+- Minor grid on a 3-D uiaxes: ~50 ms per frame (measured 2026-11-28); Blaine then asked for minor
+  grids on every plot (2026-11-29), so they are back. WordWrap on labels ~14 ms each.
 - Changing titles, legends and colour limits every update forces axes re-layout: keep titles
   static (dynamic text as an in-axes `text`), avoid legends on fast-updating axes, step CLim.
 
 ## Rejected or removed (don't propose again without a new reason)
+- **Scene zoom selector (Scene / Ownship / Target k)** in App 4 — removed 2026-11-29; the legend
+  identifies objects and the axes zoom instead.
 - **Showing Re and Im at once** — cluttered (v1).
 - **A slider for lag τ** — confusing; Blaine imagined sliding *time* (2026-11-20).
 - **Numeric x axis on the receiver/product lanes** once they show the echo moving through the

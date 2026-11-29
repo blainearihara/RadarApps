@@ -40,3 +40,6 @@ Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MAT
   file first (2026-11-28).
 - **RandStream speed** (2 x 4 M randn, 2026-11-28): mrg32k3a 161 ms, dsfmt19937 36, twister 27,
   threefry 16, philox 16. The scene noise uses threefry.
+- **2026-11-29: a full `runTests` (~110 s) in one call ended with "Framework Error" and MATLAB
+  restarted** (then `AlreadyCancelledException` once). Run the suite in batches (core tests /
+  Doppler tests / app smoke tests), each well under ~90 s.

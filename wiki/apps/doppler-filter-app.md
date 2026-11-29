@@ -63,10 +63,25 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
   Waveform/Signal processing → the pulse (s(t), f(t), spectrum, as in MFE; plus the two tapers);
   Antenna → array and element patterns (PatternSurface3D, as in APE) and an azimuth cut.
 
+## Second round of revisions (Blaine, 2026-11-29)
+- "Datacube plot" became **Plot dimension (2D | 3D)** for every plot that has both: datacube
+  (image / surface), array geometry (face-on / 3-D), element and array patterns (az + el cuts /
+  3-D surface). Default **3D** (Blaine named 3D the default for the patterns; Claude applied it to
+  the global toggle). Plots with one form (scene, u-v, cuts, pulse) stay as they are.
+- **Plot scale (dB | linear)** for every power or gain plot (datacube, cuts, spectrum, tapers,
+  patterns, u-v, gains along azimuth).
+- Every plot zoomable (default interactions kept on all axes) with **grid and minor grid**.
+- Antenna view: **two panels** — left: tabs 1. Array geometry (metres) 2. Element pattern
+  3. Sine space (u-v) 4. Array pattern (az cut over ±180° on top, el cut below in 2D); right:
+  gains along azimuth (Claude's choice for the second panel).
+- Scenario: the View dropdown (Scene / Ownship / Target k) and its Reset zoom **removed**; the
+  legend identifies the objects. Each target has a dashed line of sight to the ownship in its own
+  colour, drawn above the beam-centre line (not in the legend, by request).
+
 ## Layout (M2, revised 2026-11-29) — [[signal-chain-app-base]]
 - Top bar: scene time t0, Pulse compression / Doppler filtering checkboxes, Max | Mean over
-  channels, 2D | 3D datacube plot, Main figures (Scene & datacube | Pulse | Antenna), update time,
-  Reset all.
+  channels, Plot dimension 2D | 3D, Plot scale dB | Linear, Main figures (Scene & datacube |
+  Pulse | Antenna), update time, Reset all.
 - Left accordion: Simulation (Swerling, Randomize RCS draw, New noise, noise / eclipse /
   fast-time Doppler, km / nmi) · Antenna (beam azimuth, elements, channels, spacing, power, gain,
   NF, losses) · Waveform (f_c + λ, PRF, CPI, duty, B, osf, modulation) · Signal processing (tapers,
@@ -85,11 +100,13 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
   Views not shown are redrawn only when opened (stale flags).
 - Recompute levels: full · from PC · from DF · map only (only what the changed group needs).
 - Scripting: `setTarget`, `addTarget`, `removeTarget`, `selectTarget`, `setSceneView`, `showTab`,
-  `showFigures`, `randomizeRcs`, `newNoise`, `result`, `timeParamUpdates`.
+  `showFigures`, `showTab` (range, doppler, geometry, element, uv, array), `randomizeRcs`,
+  `newNoise`, `result`, `timeParamUpdates`. (`setSceneView` removed 2026-11-29.)
 
 ## Update rates (visible figure, display awake)
-2026-11-29 after the revisions, warmed up: full recompute (t0) 180–230 ms in 2D, ~200 ms in 3D;
-map only (3D) ~105 ms. First updates after opening run ~2x slower.
+2026-11-29 after the second revisions (minor grids everywhere), warmed up: full recompute (t0)
+235 ms in 3D, 232 ms in 2D. Before them: 180–230 ms (2D), ~200 ms (3D); map only ~105 ms.
+First updates after opening run ~2x slower.
 
 2026-11-28:
 Full recompute (e.g. t0 slider) 240 ms at 20 channels, 177 ms at 10, 123 ms at 5; from Doppler
