@@ -12,7 +12,7 @@ d0 = c / max(gp.rf_hz) / (1 + sind(75));     % GetParams antenna.element_spacing
 wins = {'none','hamming','hann','blackman','kaiser','tukey','taylor','chebyshev'};
 C = {
 % ---- carrier (top bar)
-'fc_hz'        'Hz'    gp.rf_hz(1)  100e6  12e9   10e6  {}  'carrier'  'GetParams waveform.rf_hz(1)'  'Centre frequency fc; wavelength lambda = c/fc'
+'fc_hz'        'Hz'    520e6        100e6  12e9   10e6  {}  'carrier'  'Blaine 2026-11-29 (GetParams waveform.rf_hz(1) = 470 MHz)'  'Centre frequency fc; wavelength lambda = c/fc'
 % ---- waveform
 'prf_hz'       'Hz'    gp.prf_hz(1) 200    50e3   10    {}  'waveform' 'GetParams waveform.prf_hz(1)' 'Pulse repetition frequency; snapped so the PRI holds a whole number of samples'
 'cpi_s'        's'     0.2          5e-3   1      5e-3  {}  'waveform' 'GetParams waveform.cpi_s'     'Coherent processing interval; sets the number of pulses N = round(PRF x CPI)'
@@ -31,17 +31,17 @@ C = {
 'pcTaperPlacement' ''  'rx'         []     []     []    {'rx','tx'} 'sigproc' 'Blaine 2026-11-19 (MFE)' 'rx: taper the filter only (mismatched); tx: taper the transmitted pulse'
 % ---- antenna: uniform linear array along the body right axis, broadside = nose
 'numElem'      ''      60           2      256    1     {}  'antenna'  'GetParams antenna.num_tx_elements' 'Array elements (transmit uses all of them)'
-'subarrayRatio' ''     3            1      10     1     {}  'antenna'  'Blaine 2026-11-29 (GetParams elem_per_subarray = 2)' 'Subarray ratio r:1: consecutive groups of r elements form the receive channels (a partial last group is a channel too). Smaller r = more channels = slower updates.'
+'subarrayRatio' ''     4            1      10     1     {}  'antenna'  'Blaine 2026-11-29: 4:1 (GetParams elem_per_subarray = 2)' 'Subarray ratio r:1: consecutive groups of r elements form the receive channels (a partial last group is a channel too). Smaller r = more channels = slower updates.'
 'failPct'      '%'     0            0      50     1     {}  'antenna'  'Blaine 2026-11-29 (from APE)' 'Percentage of elements failed at random (they neither transmit nor receive)'
 'failSeed'     ''      1            0      1e6    1     {}  'antenna'  'spec' 'Seed of the failed-element draw (the Randomize button draws a new one)'
-'elemPattern'  ''      'Isotropic'  []     []     []    {'Isotropic','Cosine','Sinc'} 'antenna' 'GetParams antenna.gain_pattern = isotropic' 'Element gain pattern (core.array.elementPattern, as in APE)'
+'elemPattern'  ''      'Cosine'     []     []     []    {'Isotropic','Cosine','Sinc'} 'antenna' 'Blaine 2026-11-29: cosine roll-off (GetParams: isotropic)' 'Element gain pattern (core.array.elementPattern, as in APE)'
 'cosPowAz'     ''      1.5          0      10     0.1   {}  'antenna'  'toolbox default (APE)' 'Cosine element: field ~ cos(az)^m'
 'cosPowEl'     ''      1.5          0      10     0.1   {}  'antenna'  'toolbox default (APE)' 'Cosine element: field ~ cos(el)^n'
 'sincBwAz_deg' 'deg'   60           5      180    1     {}  'antenna'  'APE default' 'Sinc element 3-dB beamwidth in azimuth'
 'sincBwEl_deg' 'deg'   60           5      180    1     {}  'antenna'  'APE default' 'Sinc element 3-dB beamwidth in elevation'
 'elemSpacing_m' 'm'    d0           0.01   5      0.001 {}  'antenna'  'GetParams antenna.element_spacing_m' 'Element spacing d (fixed in metres, so d/lambda changes with fc)'
-'elemPower_w'  'W'     114          1      1e5    1     {}  'antenna'  'GetParams antenna.peak_power_watts' 'Peak transmit power per element'
-'elemGain_db'  'dB'    10*log10(0.2) -30   30     0.1   {}  'antenna'  'GetParams antenna.peak_gain_linear = 0.2' 'Element gain (isotropic pattern)'
+'elemPower_w'  'W'     200          1      1e5    1     {}  'antenna'  'Blaine 2026-11-29 (GetParams antenna.peak_power_watts = 114)' 'Peak transmit power per element'
+'elemGain_db'  'dB'    -4           -30    30     0.1   {}  'antenna'  'Blaine 2026-11-29 (GetParams antenna.peak_gain_linear = 0.2)' 'Element peak gain (at the element boresight)'
 'noiseFigure_db' 'dB'  5            0      20     0.1   {}  'antenna'  'GetParams antenna.noise_figure_db' 'Receiver noise figure'
 'sysLoss_db'   'dB'    5            0      30     0.1   {}  'antenna'  'GetParams antenna.system_losses_db' 'System losses'
 'atmLoss_dbpkm' 'dB/km' 0.0015      0      0.1    5e-4  {}  'antenna'  'GetParams antenna.atm_loss_per_km_db' 'One-way atmospheric loss per km'

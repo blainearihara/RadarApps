@@ -25,12 +25,12 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
         function a01_defaultMapShowsTheTarget(tc)
             r = tc.App.result();  c = r.cfg;
             tc.verifySize(r.P, [c.wave.N_PRI, c.sp.nfft]);
-            tc.verifySize(r.X, [c.wave.N_PRI, c.wave.N, 20]);
+            tc.verifySize(r.X, [c.wave.N_PRI, c.wave.N, 15]);           % 60 elements at 4:1
             m = r.meas;
             fprintf('\na01 default: peak %.2f dB (expected %.2f), errors %.3f range bins, %.3f Doppler bins\n', ...
                 m.peak_db, m.expected_db, m.errR_bins, m.errD_bins);
-            tc.verifyLessThan(abs(m.errR_bins), 0.5);
-            tc.verifyLessThan(abs(m.errD_bins), 0.5);
+            tc.verifyLessThan(abs(m.errR_bins), 1);                     % noisy, max over channels
+            tc.verifyLessThan(abs(m.errD_bins), 1);
         end
 
         function a02_stageSwitchesAndChannelView(tc)
@@ -45,7 +45,9 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             r = a.result();
             rows = r.cfg.wave.range_m > 40e3 & r.cfg.wave.range_m < 160e3;   % clear of the eclipse
             noise = median(r.P(rows, :), 'all');
-            fprintf('a02 mean-over-channels median cell %.3f (noise 1 -> median of mean of 20 exponentials ~0.98)\n', noise);
+            nc = r.cfg.ant.numChan;
+            fprintf('a02 mean-over-channels median cell %.3f (noise 1 -> median of mean of %d exponentials ~%.3f)\n', ...
+                noise, nc, gammaincinv(0.5, nc) / nc);
             tc.verifyEqual(noise, 0.98, 'AbsTol', 0.03);
             a.setParam('chanView', 'max');
             tc.verifyEqual(a.Timing.level, 4);
@@ -107,7 +109,7 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
         function a06_badValuesAreRejected(tc)
             a = tc.App;
             tc.verifyError(@() a.setParam('subarrayRatio', 11), 'doppler:badParam');
-            tc.verifyEqual(a.P.subarrayRatio, 3);                 % unchanged
+            tc.verifyEqual(a.P.subarrayRatio, 4);                 % unchanged
             tc.verifyError(@() a.setParam('prf_hz', 1e6), 'doppler:badParam');
         end
 
@@ -127,16 +129,18 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.showFigures('waveform');
             tc.verifyFalse(a.Stale.waveform);
             a.snapshot(fullfile(root, 'out', 'doppler_pulse.png'));
+            a.setParam('elemPattern', 'Isotropic');                    % N g_e checks below
             a.showFigures('antenna');
             tc.verifyFalse(a.Stale.antenna);
-            g = 10*log10(60 * 0.2);
+            ge = 10^(-4/10);                                          % default element gain -4 dB
+            g = 10*log10(60 * ge);
             tc.verifyEqual(max(H.aTx.YData), g, 'AbsTol', 1e-6);      % N g_e at the beam centre
             a.snapshot(fullfile(root, 'out', 'doppler_antenna.png'));
             a.setParam('numElem', 40);                                % stale -> redrawn while shown
-            tc.verifyEqual(max(H.aTx.YData), 10*log10(40 * 0.2), 'AbsTol', 1e-6);
+            tc.verifyEqual(max(H.aTx.YData), 10*log10(40 * ge), 'AbsTol', 1e-6);
             for t = {'geometry', 'element', 'uv', 'array'}, a.showTab(t{1}); end
             a.setParams(struct('plotDim', '2D', 'plotScale', 'linear'));          % cuts, linear gains
-            tc.verifyEqual(max(H.arAzL.YData), 40 * 0.2, 'RelTol', 1e-6);
+            tc.verifyEqual(max(H.arAzL.YData), 40 * ge, 'RelTol', 1e-6);
             tc.verifyEqual(H.map.CLim(1), 0);
             a.snapshot(fullfile(root, 'out', 'doppler_antenna_2d_linear.png'));
             a.setParams(struct('plotDim', '3D', 'plotScale', 'dB'));
@@ -225,8 +229,8 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(a.P.rMax_m, 400e3);
             u = a.result().cfg.sp.unf;
             tc.verifyEqual(u.nAmbR, ceil(400e3 / w.Runamb_m));
-            tc.verifyEqual(H.map.YLim, [0 400], 'AbsTol', 1e-9);
-            tc.verifyEqual(H.map.XLim, [-1000 1000], 'AbsTol', 1e-9);
+            tc.verifyEqual(H.map.YLim, [20*1.852 400], 'AbsTol', 1e-9);            % exactly the extents
+            tc.verifyEqual(H.map.XLim, [-1029 343], 'AbsTol', 1e-9);
             t = a.result().truth;
             tc.verifyEqual(H.truMk(1).YData, t.R_c_m / 1e3, 'AbsTol', 1e-9);
             tc.verifyEqual(H.truMk(1).XData, t.Rdot_c_mps, 'AbsTol', 1e-9);
@@ -240,7 +244,36 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             ms = a.timeParamUpdates('t0_s', 0.2:0.2:1.0);
             fprintf('a10 unfolded %d x %d intervals, image %dx%d, %.0f ms per t0 step\n', u.nAmbR, u.nAmbD, size(H.img.CData), ms);
             a.setParam('mapFold', 'folded');
-            tc.verifyEqual(H.map.YLim(2), 1.03 * w.Runamb_m / 1e3, 'AbsTol', 1e-6);
+            tc.verifyEqual(H.map.YLim, [0 w.Runamb_m / 1e3], 'AbsTol', 1e-6);          % one unambiguous interval
+        end
+
+        function a11_topBarAndNoiseToggle(tc)
+            a = tc.App;
+            C = a.C;
+            tc.verifyEqual(C.viewGroup.Title, 'Combine-over-channel');
+            tc.verifyEqual({C.viewGroup.Children.Text}, {'Mean', 'Max'});
+            tc.verifyEqual(sort({C.figGroup.Children.Text}), sort({'Scene', 'Pulse', 'Antenna'}));
+            tc.verifyEqual(C.noiseGroup.Title, 'White Gaussian');
+            tc.verifyEqual(C.noiseGroup.SelectedObject.Text, 'Noise');
+            tc.verifyTrue(isfield(a.Spec, 'pcOn') && isfield(a.Spec, 'dfOn'));   % now in Simulation
+            pk = a.result().meas.peak_db;
+            % No noise: every stage runs on the echoes alone
+            b = findobj(C.noiseGroup.Children, 'Text', 'No noise');
+            C.noiseGroup.SelectedObject = b;
+            C.noiseGroup.SelectionChangedFcn(C.noiseGroup, struct('NewValue', b));
+            tc.verifyFalse(a.P.noiseOn);
+            r = a.result();
+            tc.verifyLessThan(median(abs(r.X(:))), 1e-2);               % raw cube: echoes only (noise rms would be 1)
+            tc.verifyGreaterThan(r.meas.peak_db, pk - 3);               % the target is still there
+            tc.verifyGreaterThanOrEqual(a.H.map.CLim(1), r.meas.peak_db - 70);   % floor near the peak, not -300 dB
+            tc.verifyEqual(a.H.map.YLim, [0 r.cfg.wave.Runamb_m / 1e3], 'AbsTol', 1e-6);
+            tc.verifyEqual(C.newNoiseBtn.Enable, matlab.lang.OnOffSwitchState.off);
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.snapshot(fullfile(root, 'out', 'doppler_no_noise.png'));
+            fprintf('a11 no noise: peak %.2f dB (with noise %.2f), map colour range %.0f..%.0f dB\n', ...
+                r.meas.peak_db, pk, a.H.map.CLim);
+            a.setParam('noiseOn', true);
+            tc.verifyEqual(C.noiseGroup.SelectedObject.Text, 'Noise');
         end
     end
 end

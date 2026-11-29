@@ -142,6 +142,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         function rescalePlots(app)
             % Fit every plot to its current data again (the held limits restart from here).
             app.releaseHeld();
+            if isfield(app.Nat, 'mapLim'), app.Nat = rmfield(app.Nat, 'mapLim'); end
             app.Stale.waveform = true;  app.Stale.antenna = true;
             app.drawScene();
             app.redraw(4);
@@ -297,6 +298,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             DopplerFilterExplorer.selectToggle(app.C.scaleGroup, p.plotScale);
             DopplerFilterExplorer.selectToggle(app.C.distGroup, p.distUnit);
             DopplerFilterExplorer.selectToggle(app.C.foldGroup, p.mapFold);
+            if p.noiseOn, nz = 'on'; else, nz = 'off'; end
+            ui.SignalChainAppBase.sset(app.C.newNoiseBtn, 'Enable', p.noiseOn);
+            DopplerFilterExplorer.selectToggle(app.C.noiseGroup, nz);
             ui.SignalChainAppBase.sset(app.C.lambda, 'Value', 299792458 / p.fc_hz);
         end
 
@@ -316,9 +320,12 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     % ====================================================================== drawing
     methods (Access = private)
         function redraw(app, level)
-            look = [app.P.plotDim app.P.plotScale app.P.distUnit];
+            look = [app.P.plotDim app.P.plotScale app.P.distUnit sprintf('%d', app.P.noiseOn)];
             changedLook = ~strcmp(look, app.LastLook);
-            if changedLook, app.releaseHeld(); end
+            if changedLook
+                app.releaseHeld();
+                if isfield(app.Nat, 'mapLim'), app.Nat = rmfield(app.Nat, 'mapLim'); end
+            end
             if level <= 1 || changedLook, app.drawScene(); end
             app.drawMap();
             app.drawCuts();
@@ -411,7 +418,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             if lin
                 lo = 0;  hi = ui.SignalChainAppBase.niceUp(max(V(:)));  zlab = 'Power (linear, noise = 1)';
             else
-                lo = 5 * floor((median(Pdb(:)) - 3) / 5);  hi = 5 * ceil((max(max(Pdb(:)), lo + 15) + 1) / 5);
+                pk = max(Pdb(:));  if pk < -200, pk = 0; end          % no noise and no echo
+                lo = max(5 * floor((median(Pdb(:)) - 3) / 5), 5 * floor((pk - 60) / 5));   % noise-free: peak - 60
+                hi = 5 * ceil((max(pk, lo + 15) + 1) / 5);
                 zlab = 'dB (noise power = 0 dB per channel)';
             end
             app.holdCLim(H.map, 'map', lo, hi);
@@ -419,6 +428,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             ui.SignalChainAppBase.sset(H.cbar.Label, 'String', zlab);
             ui.SignalChainAppBase.sset(H.map.ZLabel, 'String', zlab);
             if is3, zz = [lo, hi + 0.02 * (hi - lo)]; else, zz = []; end
+            if ~lin, V = max(V, lo); end                  % noise-free cells sit at the floor, not -300 dB
             if unf
                 % max-pool to about the screen resolution: the renderer would otherwise drop
                 % single-cell peaks; larger blocks raise the apparent noise floor
@@ -441,7 +451,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                     x = (0:w.N-1).';  img = V;  xlab = 'Pulse n (slow time)';
                 end
                 dx = (x(end) - x(1)) / max(numel(x) - 1, 1);
-                xl = [x(1) - dx/2, x(end) + dx/2];  yl = [0, 1.03 * w.Runamb_m / du];
+                xl = [x(1) - dx/2, x(end) + dx/2];  yl = [0, w.Runamb_m / du];   % one unambiguous interval
                 bR = w.Runamb_m / du;  bD = [];
             end
             if is3
@@ -457,14 +467,15 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 if is3, view(H.map, -35, 35); else, view(H.map, 2); end
                 app.MapMode = app.P.plotDim;
             end
-            key = ['map' app.P.plotDim(1) num2str(sp.dfOn) app.P.mapFold(1)];
-            if unf                                    % new extents: start the held limits again
-                if ~isfield(app.Nat, 'unfExt') || ~isequal(app.Nat.unfExt, [xl yl])
-                    if isfield(app.Held, key), app.Held = rmfield(app.Held, key); end
-                    app.Nat.unfExt = [xl yl];
-                end
+            % x / y limits are exactly the data's extent: folded = one unambiguous interval,
+            % unfolded = the extents of interest (Blaine 2026-11-29). Set only when they change,
+            % so a user zoom survives slider moves; colour / height use the held range.
+            lims = [xl yl zz];
+            if ~isfield(app.Nat, 'mapLim') || ~isequal(app.Nat.mapLim, lims)
+                set(H.map, 'XLim', xl, 'YLim', yl);
+                if is3, H.map.ZLim = zz; end
+                app.Nat.mapLim = lims;
             end
-            app.holdLim(H.map, key, xl, yl, zz);
             xl = H.map.XLim;  yl = H.map.YLim;
             zt = hi * is3;                                             % overlays float above a surface
             % eclipse band at the start of every range interval in view
@@ -823,15 +834,12 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % ---------------- top bar
             T = app.L.top;
             T.RowHeight = {'1x'};
-            T.ColumnWidth = {290, 170, 240, 118, 128, 128, 320, '1x', 100};
+            T.ColumnWidth = {290, 140, 118, 128, 118, 160, 236, '1x', 100};
             T.ColumnSpacing = 10;
             g = DopplerFilterExplorer.cell3(T);
             app.addSlider(g, 't0_s', 'Scene time t_0: the CPI starts here (s)', struct('fmt', '%.1f'));
-            g = DopplerFilterExplorer.cell3(T);
-            app.addCheck(g, 'pcOn', 'Pulse compression (fast time)');
-            app.addCheck(g, 'dfOn', 'Doppler filtering (slow time)');
-            app.C.viewGroup = DopplerFilterExplorer.toggles(T, 'Combine channels', ...
-                {'Max over channels', 'Mean over channels'}, {'max', 'mean'}, [110 112], ...
+            app.C.viewGroup = DopplerFilterExplorer.toggles(T, 'Combine-over-channel', ...
+                {'Max', 'Mean'}, {'max', 'mean'}, [60 60], ...
                 {'Largest power of the channels in each cell (pre-beamforming); raises the noise floor', ...
                  'Average power of the channels (noncoherent); noise floor stays at 0 dB and smooths'}, ...
                 @(v) app.onControl('chanView', v, false));
@@ -845,8 +853,12 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.C.distGroup = DopplerFilterExplorer.toggles(T, 'Distance unit', {'km', 'nmi'}, {'km', 'nmi'}, [50 50], ...
                 {'Ranges and positions in kilometres', 'Ranges and positions in nautical miles'}, ...
                 @(v) app.onControl('distUnit', v, false));
+            app.C.noiseGroup = DopplerFilterExplorer.toggles(T, 'White Gaussian', {'Noise', 'No noise'}, {'on', 'off'}, [64 78], ...
+                {'Add white Gaussian receiver noise (unit power per complex sample) to the datacube', ...
+                 'Echoes only: every stage (cube, pulse compression, Doppler filtering) without noise'}, ...
+                @(v) app.onControl('noiseOn', strcmp(v, 'on'), false));
             app.C.figGroup = DopplerFilterExplorer.toggles(T, 'Main figures', ...
-                {'Scene & datacube', 'Pulse', 'Antenna'}, {'scene', 'waveform', 'antenna'}, [118 90 90], ...
+                {'Scene', 'Pulse', 'Antenna'}, {'scene', 'waveform', 'antenna'}, [72 72 76], ...
                 {'Scenario and processed datacube (Simulation, Kinematics panels)', ...
                  'Transmitted pulse, f(t), spectrum, tapers (Waveform, Signal processing panels)', ...
                  'Array geometry and patterns (Antenna panel)'}, @(v) app.showView(v));
@@ -859,13 +871,14 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
 
             % ---------------- left 1: Simulation
             G = app.addSection('Simulation', true, 'scene');
+            app.addCheck(G, 'pcOn', 'Pulse compression (fast time)');
+            app.addCheck(G, 'dfOn', 'Doppler filtering (slow time)');
             app.addDropdown(G, 'swerling', 'Swerling model', {'0 (nonfluctuating)', '1', '2', '3', '4'}, {0, 1, 2, 3, 4});
             gr = app.addRowGrid(G, {'1x', '1x'});
             uibutton(gr, 'Text', 'Randomize RCS draw', 'ButtonPushedFcn', @(~, ~) app.randomizeRcs(), ...
                 'Tooltip', 'New Swerling fluctuation draw (one per CPI); the noise stays the same');
-            uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
+            app.C.newNoiseBtn = uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
                 'Tooltip', 'New receiver-noise realization');
-            app.addCheck(G, 'noiseOn', 'Receiver noise (unit power per sample)');
             app.addCheck(G, 'eclipseOn', 'Eclipsing: receiver off while transmitting');
             app.addCheck(G, 'fastTimeDop', 'Doppler shift within each pulse (range-Doppler coupling)');
 
@@ -1250,7 +1263,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % y-limits for a cut: linear 0 ... nice(1.1 max); dB from the floor to the peak, 5 dB steps
             hi = max(y(:));
             if lin, yl = [0, ui.SignalChainAppBase.niceUp(1.1 * max(hi, eps))]; return, end
-            lo = min(median(y(:)) - 10, hi - 20);
+            lo = max(min(median(y(:)) - 10, hi - 20), hi - 70);   % noise-free: peak - 70
             yl = 5 * [floor(lo / 5), ceil((hi + 3) / 5)];
         end
 

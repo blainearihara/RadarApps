@@ -13,10 +13,10 @@ C = {
 'vE_mps'       'm/s'   300     -3000  3000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity East'
 'vN_mps'       'm/s'   -400    -3000  3000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity North'
 'vU_mps'       'm/s'   0       -1000  1000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity Up'
-'aE_mps2'      'm/s^2' 18      -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration East'
-'aN_mps2'      'm/s^2' 18      -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration North'
+'aE_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'Blaine 2026-11-29: 0 (narwal_acc: 18)' 'Acceleration East'
+'aN_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'Blaine 2026-11-29: 0 (narwal_acc: 18)' 'Acceleration North'
 'aU_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration Up'
-'rcs_dbsm'     'dBsm'  30      -40    60     0.5   {}  'target' 'Blaine 2026-11-28 (narwal_acc: 9 dBsm)' 'Mean radar cross section (default raised so the target shows before beamforming)'
+'rcs_dbsm'     'dBsm'  22      -40    60     0.5   {}  'target' 'Blaine 2026-11-29: 22 (was 30; narwal_acc: 9 dBsm)' 'Mean radar cross section (default raised so the target shows before beamforming)'
 };
 S = core.scene.schemaTable(C);
 end

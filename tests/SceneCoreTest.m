@@ -38,12 +38,13 @@ classdef SceneCoreTest < matlab.unittest.TestCase
 
         function t02_defaultKinematicsByHand(tc)
             % Relative velocity (643, -400, 0) m/s, LOS (-0.9397, 0.3420, 0):
-            % Rdot = 643(-0.9397) - 400(0.3420) = -741.0 m/s; range acceleration ~ -10.6 m/s^2
+            % Rdot = 643(-0.9397) - 400(0.3420) = -741.0 m/s; no acceleration (Blaine 2026-11-29), so
+            % Rddot = (|v|^2 - Rdot^2)/R = 0.22 m/s^2 (the line of sight turning)
             cfg = core.doppler.config(core.doppler.defaultParams());
             k = core.scene.losKinematics(cfg, cfg.tgt(1), 0);
             u = [-sind(70), cosd(70), 0];  vrel = [643, -400, 0];
             rdot = dot(vrel, u);
-            rdd = (dot(vrel, vrel) - rdot^2 + dot([18 18 0], u) * 111120) / 111120;
+            rdd = (dot(vrel, vrel) - rdot^2 + dot(cfg.tgt(1).acc0, u) * 111120) / 111120;
             fprintf('t02 Rdot %.3f m/s (hand %.3f), Rddot %.3f m/s^2 (hand %.3f), fd %.1f Hz\n', ...
                 k.Rdot_mps, rdot, k.Rddot_mps2, rdd, k.fd_hz);
             tc.verifyEqual(k.Rdot_mps, rdot, 'AbsTol', 1e-9);
@@ -102,13 +103,15 @@ classdef SceneCoreTest < matlab.unittest.TestCase
         end
 
         function t07_rangeEquationByHand(tc)
-            % Default look on the beam centre at 111.12 km, written out in dB
+            % Default look on the beam centre at 111.12 km, written out in dB: 60 elements x 200 W,
+            % element gain -4 dB with a cosine roll-off (power cos^3, m = 1.5) at the 20 deg beam,
+            % fc 520 MHz, 4:1 subarrays (Blaine 2026-11-29 defaults)
             cfg = core.doppler.config(core.doppler.defaultParams());
             sc = core.scene.trajectory(cfg);
             [~, gen] = core.scene.dataCube(cfg, sc);
-            lam = 299792458 / 470e6;  T = 183 / 1e6;  M = cfg.ant.M;
+            lam = 299792458 / 520e6;  T = 183 / 1e6;  M = cfg.ant.M;  ge = 10^(-4/10);  E2 = cosd(20)^3;
             db = @(x) 10*log10(x);
-            snr = db(60*114) + db(60*0.2) + db(M*0.2) + db(lam^2) + cfg.tgt(1).rcs_dbsm + db(T) ...
+            snr = db(60*200) + db(60*ge*E2) + db(M*ge*E2) + db(lam^2) + cfg.tgt(1).rcs_dbsm + db(T) ...
                 - db((4*pi)^3) - db(1.380649e-23*290) - 5 - 5 - 2*0.0015*111.12 - 4*db(111120);
             fprintf('t07 SNR per channel (%d channels, RCS %g dBsm) %.3f dB (hand %.3f); full array %.3f dB\n', ...
                 cfg.ant.numChan, cfg.tgt(1).rcs_dbsm, gen.snrCh0_db(1), snr, snr + db(cfg.ant.numChan));

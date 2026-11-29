@@ -23,7 +23,18 @@ time) at each range sample: Z(m, k) = Σ_n w_n Y(m, n) e^{−j2πkn/nfft}.
 - A range acceleration a sweeps f_d by 2·a·CPI/λ across the CPI (smears over that many Hz).
 - Fast-time Doppler on an LFM moves the compressed peak by −f_d·T/B ([[range-doppler-coupling]]).
 
-## Numbers (default App 4 scene, MATLAB 2026-11-28; DopplerCoreTest/SceneCoreTest)
+## Numbers, defaults of 2026-11-29 (520 MHz, 15 channels at 4:1, cosine elements, 22 dBsm, no target acceleration)
+| Quantity | Value | Source |
+|---|---|---|
+| λ, Ṙ interval λ·PRF/2 | 0.5765 m; 236.3 m/s | d05 (2026-11-29) |
+| Target 1 at t_c: R, Ṙ, R̈ | 111 046 m, −741.01 m/s, +0.22 m/s² (line of sight turning) | d05, t02 |
+| f_d → folded | +2570.6 → +111.59 Hz (3 PRFs); Ṙ fold −32.17 m/s | d05 |
+| SNR per channel per pulse / full array | −6.35 / +5.41 dB | t07 |
+| Noise-free peak vs on-bin expectation | 12.07 vs 12.15 dB | d05 |
+| Default noisy peak, max over 15 channels | 13.80 dB | a01 |
+| Unfolded 20–100 nmi, −1029…+343 m/s | 2 range × 6 range-rate intervals | d10 |
+
+## Numbers (earlier defaults: 470 MHz, 20 channels, 30 dBsm, 18 m/s² E/N; MATLAB 2026-11-28)
 | Quantity | Value | Source |
 |---|---|---|
 | λ at 470 MHz | 0.6379 m | d05 |

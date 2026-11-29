@@ -119,3 +119,13 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Split [[doppler-filter-app]] (158 lines) into it and [[doppler-filter-revisions]].
 - Open: Blaine to confirm the extent defaults (0–300 km, ±1000 m/s) and auto-switch to Unfolded.
 
+## [2026-11-29] session | App 4 round 5: top bar, White Gaussian toggle, exact map limits, defaults
+- Top bar regrouped (PC/DF switches into Simulation; Combine-over-channel Max | Mean; Scene);
+  new White Gaussian Noise | No noise toggle on `noiseOn` with noise-free dB floors.
+- Map x/y limits are now exactly folded interval / extents of interest (held-limit "zoom"
+  detection kept stale limits across the Folded/Unfolded toggle).
+- Defaults per Blaine (520 MHz, 4:1, cosine, 200 W, −4 dB, 22 dBsm, no accel, 20–100 nmi,
+  −1029…+343 m/s); SceneCoreTest t02/t07 rewritten for them; new smoke test a11.
+- Tests: Scene+Doppler core 27/27, Doppler smoke 11/11. MATLAB stopped answering after the
+  runs, so checkcode for SceneCoreTest (1 message) was not inspected.
+

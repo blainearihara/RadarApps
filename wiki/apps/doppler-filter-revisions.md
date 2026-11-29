@@ -87,3 +87,21 @@ each round, what was built, and choices Claude made that he may revisit.
   the full tiling (running max over the wrapped folded map). Lesson: at full resolution (2002 × 1959)
   the renderer dropped the single-cell peaks; pooling keeps them but raises the apparent noise floor
   (Mean over channels shows the replicas more clearly).
+
+## Fifth round (Blaine, 2026-11-29)
+- Pulse compression / Doppler filtering checkboxes moved into Simulation; the top-bar toggles
+  shifted left. "Combine channels" → **Combine-over-channel** with **Max | Mean**; Main figures
+  "Scene & datacube" → **Scene**.
+- New top-bar toggle **White Gaussian: Noise | No noise** (between Distance unit and Main
+  figures; Blaine wrote "Guassian", spelled Gaussian). It drives the existing `noiseOn` (full
+  recompute, every stage without noise); the Simulation checkbox it replaces is gone, and New noise
+  greys out. Noise-free display: dB floor = peak − 60 dB on the map (cells below sit on the floor
+  instead of −300 dB), peak − 70 dB on the cuts; toggling noise refits the plots.
+- **Map limits exactly the data extent:** folded = 0…R_unamb × one range-rate interval; unfolded =
+  exactly the extents of interest. Cause of the old behaviour: the held-limit logic treated the
+  limits left from the other view as a user zoom and kept them. Now x/y are set whenever the
+  required extent changes (a user zoom survives other updates); only the colour/height range is held.
+- **New defaults:** extents 20–100 nmi and −1029 (Mach 3 closing) … +343 m/s (Mach 1 opening);
+  subarray ratio 4:1; cosine element pattern; 200 W per element; element gain −4 dB; f_c 520 MHz;
+  target 1: no acceleration, 22 dBsm.
+
