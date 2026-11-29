@@ -164,5 +164,35 @@ classdef DopplerCoreTest < matlab.unittest.TestCase
                 r.cfg.wave.N_PRI, r.cfg.wave.N, r.cfg.ant.numChan, t.motion, t.cube, t.pc, t.df, t.map, tot);
             tc.verifyLessThan(tot, 5000);
         end
+
+        function d10_unfoldedMap(tc)
+            % The unfolded map tiles the folded one every R_unamb in range and every lambda PRF/2
+            % in range rate, trimmed to the extents of interest; the true (unfolded) target cell
+            % holds the folded peak.
+            r = core.doppler.simulate(core.doppler.defaultParams());
+            c = r.cfg;  u = c.sp.unf;  w = c.wave;
+            V = 10*log10(r.P);
+            [Z, y, x] = core.doppler.unfoldMap(V, u, Inf, Inf);           % exact tiling
+            tc.verifyEqual(Z, V(u.ri, u.ord(u.ci)));
+            tc.verifyTrue(y(1) >= c.p.rMin_m && y(end) <= c.p.rMax_m);
+            tc.verifyTrue(x(1) >= c.p.rdotMin_mps && x(end) <= c.p.rdotMax_mps);
+            tc.verifyEqual(diff(y(1:2)), w.rngBin_m, 'RelTol', 1e-9);
+            i = abs(y - (w.range_m(5) + w.Runamb_m)) < 1e-6;          % sample 5, next interval
+            tc.verifyEqual(Z(i, :), V(5, u.ord(u.ci)), 'AbsTol', 0);
+            t = r.truth;  m = r.meas;
+            [~, it] = min(abs(y - t.R_c_m));  [~, jt] = min(abs(x - t.Rdot_c_mps));
+            tc.verifyEqual(Z(it, jt), V(m.peakRow, m.peakCol), 'AbsTol', 1e-9);   % true cell = folded peak
+            nR = ceil(c.p.rMax_m / w.Runamb_m);  nD = numel(u.bD_mps) + 1;
+            tc.verifyEqual(u.nAmbR, nR);
+            tc.verifyEqual(u.nAmbD, nD);
+            [Zp, yp, xp] = core.doppler.unfoldMap(V, u, 400, 256);           % pooled, peaks kept
+            tc.verifyLessThanOrEqual(size(Zp), [400 256]);
+            tc.verifyEqual(max(Zp(:)), max(V(:)), 'AbsTol', 1e-12);
+            tc.verifyEqual(size(Zp), [numel(yp) numel(xp)]);
+            fprintf(['d10 R_unamb %.1f km, Rdot interval %.2f m/s: %d x %d intervals for %.0f-%.0f km, %+.0f..%+.0f m/s; ' ...
+                'map %dx%d -> %dx%d pooled; true cell (%.1f km, %+.1f m/s) = folded peak %.2f dB\n'], ...
+                w.Runamb_m/1e3, c.sp.rdotAmb_mps, u.nAmbR, u.nAmbD, c.p.rMin_m/1e3, c.p.rMax_m/1e3, ...
+                c.p.rdotMin_mps, c.p.rdotMax_mps, size(Z), size(Zp), t.R_c_m/1e3, t.Rdot_c_mps, Z(it, jt));
+        end
     end
 end

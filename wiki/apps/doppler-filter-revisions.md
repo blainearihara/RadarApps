@@ -1,0 +1,89 @@
+---
+status: active
+updated: 2026-11-29
+verified: 2026-11-29
+files: [apps/DopplerFilterExplorer.m, +ui/SignalChainAppBase.m, +core/+doppler/, +core/+scene/]
+tags: [app, doppler, requirements, history]
+---
+# Doppler Filter Explorer: Blaine's revision rounds
+
+Split from [[doppler-filter-app]] (2026-11-29, page past 150 lines). What Blaine asked for in
+each round, what was built, and choices Claude made that he may revisit.
+
+## Decided 2026-11-28 after M1 (Blaine)
+- Receive channels default **20** (a slider: lower it if updates lag). *Claude read "elements to
+  20" as channels; flag if he meant array elements.* Target RCS adjustable; default raised to
+  **30 dBsm** so the target shows per channel before beamforming.
+- **Max / mean over channels** toggle for the map (channels now, beams after beamforming).
+- Swerling model dropdown (default 0) and a **Randomize RCS draw** button (own seed `rcsSeed`, so
+  the noise stays put).
+- Confirmed: PRF snapped to whole samples; nose follows velocity; channel phase relative to the
+  beam ([[scene-fresh-motion-model]]).
+
+## Revisions Blaine asked for after using M2 (2026-11-29)
+- Datacube map: **x = range rate, y = range** (0 at the bottom); **2D (imagesc) / 3D (surf, shading
+  interp)** toggle; a legend; truth = **white square**, measured = **solid red circle**.
+- f_c and λ moved from the top bar into the **Waveform** section.
+- Sections reordered: **Simulation** first, **Antenna** (its own section) second, then Waveform,
+  Signal processing, Kinematics. (Claude also moved the beam azimuth into Antenna.)
+- **Main figures follow the open section:** Simulation/Kinematics → scene + datacube;
+  Waveform/Signal processing → the pulse (s(t), f(t), spectrum, as in MFE; plus the two tapers);
+  Antenna → array and element patterns (PatternSurface3D, as in APE) and an azimuth cut.
+
+## Second round of revisions (Blaine, 2026-11-29)
+- "Datacube plot" became **Plot dimension (2D | 3D)** for every plot that has both: datacube
+  (image / surface), array geometry (face-on / 3-D), element and array patterns (az + el cuts /
+  3-D surface). Default **3D** (Blaine named 3D the default for the patterns; Claude applied it to
+  the global toggle). Plots with one form (scene, u-v, cuts, pulse) stay as they are.
+- **Plot scale (dB | linear)** for every power or gain plot (datacube, cuts, spectrum, tapers,
+  patterns, u-v, gains along azimuth).
+- Every plot zoomable (default interactions kept on all axes) with **grid and minor grid**.
+- Antenna view: **two panels** — left: tabs 1. Array geometry (metres) 2. Element pattern
+  3. Sine space (u-v) 4. Array pattern (az cut over ±180° on top, el cut below in 2D); right:
+  gains along azimuth (Claude's choice for the second panel).
+- Scenario: the View dropdown (Scene / Ownship / Target k) and its Reset zoom **removed**; the
+  legend identifies the objects. Each target has a dashed line of sight to the ownship in its own
+  colour, drawn above the beam-centre line (not in the legend, by request).
+
+## Third round of revisions (Blaine, 2026-11-29)
+- **Fixed plot scales:** axes keep their scale while parameters change ("reasonable assumptions
+  are sufficient"). Implemented as held, grow-only limits: they widen only when the data needs
+  more room, are dropped when plot dimension, scale or distance unit change, and a **Rescale
+  plots** button (top bar) fits them again. A user zoom is kept until the limits must grow.
+  Scene box = all tracks over 0…30 s (+10 km); dB limits in 5 dB steps; linear to 1–2–5 × 10^k.
+- **Kinematics sub-panels:** Ownship and one Target k panel each, collapsible; Add target
+  spawns a panel, Remove hides it (panels are reused). Opening a target panel selects it
+  (cuts, highlight). The target selector dropdown is gone.
+- **Target Position East / North / Up** (t = 0, km or nmi) after range / azimuth offset /
+  elevation; editing ENU recomputes range, offset and elevation (`core.scene.relativeRae`), editing
+  those moves ENU. ENU is derived (not stored): the placement stays relative to the beam.
+- Datacube map has grid + minor grid; truth squares are drawn in each **target's colour** (white
+  halo behind) to match the scenario markers.
+- **Subarray ratio r:1** (1–10, default 3) replaces the channel count: consecutive elements,
+  a partial last group is its own channel (61 at 4:1 → 16 channels, last with 1).
+- Antenna: grid + minor grid on the 3-D patterns too (box shown, tick labels hidden);
+  **3-D pattern grid step** (0.5–10°, default 2°, from APE); **failed elements (%)** with a
+  **Randomize failed elements** button (failed elements are silent on transmit and receive; red ×
+  in the geometry); **element pattern** Isotropic / Cosine roll-off / Sinc roll-off with its
+  shape sliders (from APE, `core.array.elementPattern`).
+- **Distance unit km | nmi** moved to the top bar, global: scene axes, map, range cut, read-outs
+  and every distance slider (ownship and target ENU, target range).
+
+## Fourth round (Blaine, 2026-11-29)
+- **Bug:** the scene-time slider failed on open ("No target 0"): its key `t0_s` matched the target
+  key pattern `t<k>_<name>`. Target controls are now recognised from their control spec
+  (`Spec.(key).target > 0`), not the key text. Smoke test a10 now drives sliders through their
+  own callbacks (earlier tests only called `setParam`, which is why this slipped through).
+- **Faint grey plane at R_unamb** on the 3-D folded map (FaceAlpha 0.07, edges at 0.3).
+- **Extents of interest** under Signal processing: min/max range (default 0–300 km) and min/max
+  range rate (default −1000…+1000 m/s, + opening). Defaults are Claude's choice (unconfirmed).
+  Editing one switches to the scene view and the Unfolded map (Claude's choice).
+- **Folded | Unfolded** map toggle: unfolded tiles the folded RDM every R_unamb in range and
+  every λ·PRF/2 in range rate, trimmed at both ends to the extents, drawn like the folded map.
+  Default scene: 2 range × 9 range-rate intervals (d10). Claude's choices: truth drawn at the true
+  range and range rate; the measured-peak marker hidden (the replicas of the peak are the point);
+  eclipse bands repeated at each interval start; ambiguity edges as dashed lines and faint planes.
+- Display: the tiling is max-pooled to ≤ 900 × 900 (2D) or ≤ 700 × 500 (3D) cells without building
+  the full tiling (running max over the wrapped folded map). Lesson: at full resolution (2002 × 1959)
+  the renderer dropped the single-cell peaks; pooling keeps them but raises the apparent noise floor
+  (Mean over channels shows the replicas more clearly).

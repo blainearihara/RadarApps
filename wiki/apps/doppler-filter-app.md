@@ -2,7 +2,7 @@
 status: active
 updated: 2026-11-29
 verified: 2026-11-29
-files: [apps/DopplerFilterExplorer.m, +ui/SignalChainAppBase.m, +core/+scene/, +core/+doppler/, tests/SceneCoreTest.m, tests/DopplerCoreTest.m, tests/DopplerAppSmokeTest.m]
+files: [apps/DopplerFilterExplorer.m, +core/+doppler/unfoldAxes.m, +core/+doppler/unfoldMap.m, +ui/SignalChainAppBase.m, +core/+scene/, +core/+doppler/, tests/SceneCoreTest.m, tests/DopplerCoreTest.m, tests/DopplerAppSmokeTest.m]
 tags: [app, doppler, datacube, motion-model]
 ---
 # Doppler Filter Explorer (App 4, in progress)
@@ -43,64 +43,10 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
 - Errors against truth at the CPI centre, ±2-bin gate, parabolic interpolation; Ṙ > 0 opening.
 - Focus on one CPI; multi-PRF dwells and dwell-to-dwell tracking come later.
 
-## Decided 2026-11-28 after M1 (Blaine)
-- Receive channels default **20** (a slider: lower it if updates lag). *Claude read "elements to
-  20" as channels; flag if he meant array elements.* Target RCS adjustable; default raised to
-  **30 dBsm** so the target shows per channel before beamforming.
-- **Max / mean over channels** toggle for the map (channels now, beams after beamforming).
-- Swerling model dropdown (default 0) and a **Randomize RCS draw** button (own seed `rcsSeed`, so
-  the noise stays put).
-- Confirmed: PRF snapped to whole samples; nose follows velocity; channel phase relative to the
-  beam ([[scene-fresh-motion-model]]).
-
-## Revisions Blaine asked for after using M2 (2026-11-29)
-- Datacube map: **x = range rate, y = range** (0 at the bottom); **2D (imagesc) / 3D (surf, shading
-  interp)** toggle; a legend; truth = **white square**, measured = **solid red circle**.
-- f_c and λ moved from the top bar into the **Waveform** section.
-- Sections reordered: **Simulation** first, **Antenna** (its own section) second, then Waveform,
-  Signal processing, Kinematics. (Claude also moved the beam azimuth into Antenna.)
-- **Main figures follow the open section:** Simulation/Kinematics → scene + datacube;
-  Waveform/Signal processing → the pulse (s(t), f(t), spectrum, as in MFE; plus the two tapers);
-  Antenna → array and element patterns (PatternSurface3D, as in APE) and an azimuth cut.
-
-## Second round of revisions (Blaine, 2026-11-29)
-- "Datacube plot" became **Plot dimension (2D | 3D)** for every plot that has both: datacube
-  (image / surface), array geometry (face-on / 3-D), element and array patterns (az + el cuts /
-  3-D surface). Default **3D** (Blaine named 3D the default for the patterns; Claude applied it to
-  the global toggle). Plots with one form (scene, u-v, cuts, pulse) stay as they are.
-- **Plot scale (dB | linear)** for every power or gain plot (datacube, cuts, spectrum, tapers,
-  patterns, u-v, gains along azimuth).
-- Every plot zoomable (default interactions kept on all axes) with **grid and minor grid**.
-- Antenna view: **two panels** — left: tabs 1. Array geometry (metres) 2. Element pattern
-  3. Sine space (u-v) 4. Array pattern (az cut over ±180° on top, el cut below in 2D); right:
-  gains along azimuth (Claude's choice for the second panel).
-- Scenario: the View dropdown (Scene / Ownship / Target k) and its Reset zoom **removed**; the
-  legend identifies the objects. Each target has a dashed line of sight to the ownship in its own
-  colour, drawn above the beam-centre line (not in the legend, by request).
-
-## Third round of revisions (Blaine, 2026-11-29)
-- **Fixed plot scales:** axes keep their scale while parameters change ("reasonable assumptions
-  are sufficient"). Implemented as held, grow-only limits: they widen only when the data needs
-  more room, are dropped when plot dimension, scale or distance unit change, and a **Rescale
-  plots** button (top bar) fits them again. A user zoom is kept until the limits must grow.
-  Scene box = all tracks over 0…30 s (+10 km); dB limits in 5 dB steps; linear to 1–2–5 × 10^k.
-- **Kinematics sub-panels:** Ownship and one Target k panel each, collapsible; Add target
-  spawns a panel, Remove hides it (panels are reused). Opening a target panel selects it
-  (cuts, highlight). The target selector dropdown is gone.
-- **Target Position East / North / Up** (t = 0, km or nmi) after range / azimuth offset /
-  elevation; editing ENU recomputes range, offset and elevation (`core.scene.relativeRae`), editing
-  those moves ENU. ENU is derived (not stored): the placement stays relative to the beam.
-- Datacube map has grid + minor grid; truth squares are drawn in each **target's colour** (white
-  halo behind) to match the scenario markers.
-- **Subarray ratio r:1** (1–10, default 3) replaces the channel count: consecutive elements,
-  a partial last group is its own channel (61 at 4:1 → 16 channels, last with 1).
-- Antenna: grid + minor grid on the 3-D patterns too (box shown, tick labels hidden);
-  **3-D pattern grid step** (0.5–10°, default 2°, from APE); **failed elements (%)** with a
-  **Randomize failed elements** button (failed elements are silent on transmit and receive; red ×
-  in the geometry); **element pattern** Isotropic / Cosine roll-off / Sinc roll-off with its
-  shape sliders (from APE, `core.array.elementPattern`).
-- **Distance unit km | nmi** moved to the top bar, global: scene axes, map, range cut, read-outs
-  and every distance slider (ownship and target ENU, target range).
+## Blaine's revisions
+Every round of requests after M1 (2026-11-28 decisions; 2026-11-29 rounds 1–4: layout, global
+toggles, held scales, sub-panels, ENU, antenna features, km/nmi, unfolded map) is on
+[[doppler-filter-revisions]], with what was asked, what was built and Claude's own choices.
 
 ## Layout (M2, revised 2026-11-29) — [[signal-chain-app-base]]
 - Top bar: scene time t0, Pulse compression / Doppler filtering checkboxes, Max | Mean over
@@ -124,6 +70,9 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
   ±B/2, range and Doppler tapers with their losses. Antenna view: transmit pattern (3-D),
   element pattern (3-D, isotropic), azimuth cut (transmit, one channel, element, beam, targets).
   Views not shown are redrawn only when opened (stale flags).
+- Map toggle **Folded | Unfolded** above the datacube (round 4): unfolded = the folded map tiled
+  over the extents of interest (`core.doppler.unfoldAxes` / `unfoldMap`), truth at the true range
+  and range rate, ambiguity edges dashed (2-D) and as faint grey planes (3-D, FaceAlpha 0.07).
 - Recompute levels: full · from PC · from DF · map only (only what the changed group needs).
 - Scripting: `setTarget` (also `posE_m` / `posN_m` / `posU_m`), `addTarget`, `removeTarget`, `selectTarget`,
   `randomizeFailures`, `rescalePlots`, `setSceneView`, `showTab`,

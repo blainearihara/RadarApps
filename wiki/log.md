@@ -109,3 +109,13 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Drift fixed: scene-core said mrg32k3a; the code uses threefry. Left: antenna redraw during t0
   drags (roadmap), then M3.
 
+## [2026-11-29] session | App 4 round 4: slider bug, unfolded map, extents of interest
+- Fixed: scene-time slider errored on open ("No target 0") because `t0_s` looked like a target
+  key; target controls now come from the control spec. a10 drives sliders via their callbacks.
+- New: extents of interest (min/max range, min/max range rate) under Signal processing; Folded |
+  Unfolded map toggle; `core.doppler.unfoldAxes` / `unfoldMap` (tiling, trimmed, max-pooled without
+  building the full tiling); faint grey planes at the ambiguity edges in 3-D (R_unamb on folded).
+- Tests: DopplerCoreTest d10, DopplerAppSmokeTest a10; Doppler/Scene batches 37/37; checkcode 0.
+- Split [[doppler-filter-app]] (158 lines) into it and [[doppler-filter-revisions]].
+- Open: Blaine to confirm the extent defaults (0–300 km, ±1000 m/s) and auto-switch to Unfolded.
+

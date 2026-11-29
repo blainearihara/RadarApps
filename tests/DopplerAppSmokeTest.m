@@ -200,5 +200,47 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             fprintf('a09 %d channels (last %d el.), %d failed, map y %.1f-%.1f km held\n', ...
                 c.numChan, c.Mfull(end), numel(f1), yl);
         end
+
+        function a10_sliderCallbacksAndUnfoldedMap(tc)
+            a = tc.App;
+            % drive the scene-time slider through its own callbacks (key t0_s is not a target key)
+            s = a.Spec.t0_s;
+            s.sl.ValueChangingFcn(s.sl, struct('Value', 2.0));
+            tc.verifyEqual(a.P.t0_s, 2.0, 'AbsTol', 1e-12);
+            s.sl.Value = 3.0;  s.sl.ValueChangedFcn(s.sl, []);
+            tc.verifyEqual(a.P.t0_s, 3.0, 'AbsTol', 1e-12);
+            s = a.Spec.t1_rcs_dbsm;
+            s.sl.ValueChangingFcn(s.sl, struct('Value', 25));
+            tc.verifyEqual(a.P.targets(1).rcs_dbsm, 25, 'AbsTol', 1e-12);
+            % folded 3-D map: a faint plane at R_unamb
+            a.setParam('plotDim', '3D');
+            H = a.H;  w = a.result().cfg.wave;
+            tc.verifyEqual(H.planes.Visible, matlab.lang.OnOffSwitchState.on);
+            tc.verifyEqual(unique(H.planes.Vertices(:, 2)), w.Runamb_m / 1e3, 'AbsTol', 1e-9);
+            tc.verifyLessThan(H.planes.FaceAlpha, 0.15);
+            % unfolded map: tiled over the extents of interest, truth at the true range / rate
+            s = a.Spec.rMax_m;                            % editing an extent switches to Unfolded
+            s.ed.Value = 400;  s.ed.ValueChangedFcn(s.ed, []);
+            tc.verifyEqual(a.P.mapFold, 'unfolded');
+            tc.verifyEqual(a.P.rMax_m, 400e3);
+            u = a.result().cfg.sp.unf;
+            tc.verifyEqual(u.nAmbR, ceil(400e3 / w.Runamb_m));
+            tc.verifyEqual(H.map.YLim, [0 400], 'AbsTol', 1e-9);
+            tc.verifyEqual(H.map.XLim, [-1000 1000], 'AbsTol', 1e-9);
+            t = a.result().truth;
+            tc.verifyEqual(H.truMk(1).YData, t.R_c_m / 1e3, 'AbsTol', 1e-9);
+            tc.verifyEqual(H.truMk(1).XData, t.Rdot_c_mps, 'AbsTol', 1e-9);
+            tc.verifyEqual(H.measMk(1).Visible, matlab.lang.OnOffSwitchState.off);
+            tc.verifyLessThanOrEqual(size(H.surf.ZData), [700 500]);
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.snapshot(fullfile(root, 'out', 'doppler_unfolded3d.png'));
+            a.setParam('plotDim', '2D');
+            tc.verifyEqual(H.planes.Visible, matlab.lang.OnOffSwitchState.off);
+            a.snapshot(fullfile(root, 'out', 'doppler_unfolded2d.png'));
+            ms = a.timeParamUpdates('t0_s', 0.2:0.2:1.0);
+            fprintf('a10 unfolded %d x %d intervals, image %dx%d, %.0f ms per t0 step\n', u.nAmbR, u.nAmbD, size(H.img.CData), ms);
+            a.setParam('mapFold', 'folded');
+            tc.verifyEqual(H.map.YLim(2), 1.03 * w.Runamb_m / 1e3, 'AbsTol', 1e-6);
+        end
     end
 end

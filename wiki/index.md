@@ -11,6 +11,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[array-pattern-explorer]] — App 2: 2-D phased-array patterns, toolbox-style 3D view
 - [[fft-explorer]] — App 3: the DFT as a filter bank, and the FFT that computes it
 - [[doppler-filter-app]] — App 4 (in progress): Doppler Filter Explorer on an IQ cube from a motion model
+- [[doppler-filter-revisions]] — App 4: Blaine's revision rounds (what was asked, built, and Claude's choices)
 
 ## Conventions
 - [[app-architecture]] — classdef + uifigure, +core/+ui split, schema → defaults → validate, caching

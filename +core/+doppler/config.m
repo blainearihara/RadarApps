@@ -6,6 +6,7 @@ function cfg = config(p)
 %     fd_hz      Doppler axis, zero Doppler centred (core.doppler.dopplerAxis)
 %     rdot_mps   range-rate axis -fd lambda/2 (> 0 opening)
 %     dfGain     (sum w)^2 / sum w^2 = N x taper loss  (coherent gain over the noise gain)
+%     unf        unfolded-map axes over the extents of interest (core.doppler.unfoldAxes)
 %     dopRes_hz = PRF/N,  rdotRes_mps = lambda PRF/(2N),  rdotAmb_mps = lambda PRF/2 (interval)
 [p, der] = core.doppler.validateParams(p);
 cfg = core.scene.config(p, der);
@@ -26,4 +27,5 @@ sp.chanView = p.chanView;
 sp.chanSel = p.chanSel;
 cfg.sp = sp;
 cfg.p = p;
+cfg.sp.unf = core.doppler.unfoldAxes(cfg);      % unfolded map over the extents of interest
 end

@@ -223,7 +223,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             level = 4;
             for k = 1:numel(changed)
                 switch changed{k}
-                    case {'chanView', 'chanSel', 'distUnit', 'plotDim', 'plotScale', 'patternStep_deg'}, lv = 4;
+                    case {'chanView', 'chanSel', 'distUnit', 'plotDim', 'plotScale', 'patternStep_deg', 'mapFold', ...
+                            'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps'}, lv = 4;
                     case {'dfOn', 'dfTaper', 'dopFftStep'}, lv = 3;
                     case {'pcOn', 'pcTaper'}
                         if strcmp(newP.pcTaperPlacement, 'rx') && strcmp(app.P.pcTaperPlacement, 'rx')
@@ -248,9 +249,14 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         end
 
         function onControl(app, key, v, ~)
-            tok = regexp(key, '^t(\d+)_(.*)$', 'tokens', 'once');
-            if ~isempty(tok)
-                app.setTarget(str2double(tok{1}), tok{2}, v);
+            if isfield(app.Spec, key) && app.Spec.(key).target > 0      % target k's field
+                app.setTarget(app.Spec.(key).target, app.Spec.(key).name, v);
+                return
+            end
+            if any(strcmp(key, {'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps'}))
+                % the extents of interest shape the unfolded map: show it
+                if ~strcmp(app.ActiveView, 'scene'), app.showView('scene'); end
+                app.setParams(struct(key, v, 'mapFold', 'unfolded'));
                 return
             end
             if strcmp(key, 'lambda'), app.setParam('fc_hz', 299792458 / v); else, app.setParam(key, v); end
@@ -290,6 +296,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             DopplerFilterExplorer.selectToggle(app.C.dimGroup, p.plotDim);
             DopplerFilterExplorer.selectToggle(app.C.scaleGroup, p.plotScale);
             DopplerFilterExplorer.selectToggle(app.C.distGroup, p.distUnit);
+            DopplerFilterExplorer.selectToggle(app.C.foldGroup, p.mapFold);
             ui.SignalChainAppBase.sset(app.C.lambda, 'Value', 299792458 / p.fc_hz);
         end
 
@@ -392,20 +399,15 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         end
 
         function drawMap(app)
-            % x = range rate (or pulse n), y = range from 0 at the bottom; image (2D) or surface
-            % (3D), in dB or linear power (noise = 0 dB = 1); limits held while sliders move
+            % x = range rate (or pulse n), y = range; image (2D) or surface (3D), in dB or linear
+            % power (noise = 0 dB = 1). Folded: one unambiguous interval, limits held while sliders
+            % move. Unfolded: the folded map tiled over the extents of interest (every R_unamb in
+            % range, every lambda PRF/2 in range rate), trimmed to them (Blaine 2026-11-29).
             c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.DistU;
-            lin = strcmp(app.P.plotScale, 'linear');
+            lin = strcmp(app.P.plotScale, 'linear');  is3 = strcmp(app.P.plotDim, '3D');
+            unf = strcmp(app.P.mapFold, 'unfolded');  u = sp.unf;  U = app.DistName;
             Pdb = 10*log10(max(c.P, 1e-30));                      % [range sample x Doppler bin]
             if lin, V = c.P; else, V = Pdb; end
-            y = w.range_m / du;
-            if sp.dfOn
-                x = flipud(sp.rdot_mps);  img = V(:, end:-1:1);    % range rate ascending
-                xlab = 'Range rate (m/s, folded; + opening)';
-            else
-                x = (0:w.N-1).';  img = V;
-                xlab = 'Pulse n (slow time)';
-            end
             if lin
                 lo = 0;  hi = ui.SignalChainAppBase.niceUp(max(V(:)));  zlab = 'Power (linear, noise = 1)';
             else
@@ -416,9 +418,35 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             cl = H.map.CLim;  lo = cl(1);  hi = cl(2);
             ui.SignalChainAppBase.sset(H.cbar.Label, 'String', zlab);
             ui.SignalChainAppBase.sset(H.map.ZLabel, 'String', zlab);
-            is3 = strcmp(app.P.plotDim, '3D');
+            if is3, zz = [lo, hi + 0.02 * (hi - lo)]; else, zz = []; end
+            if unf
+                % max-pool to about the screen resolution: the renderer would otherwise drop
+                % single-cell peaks; larger blocks raise the apparent noise floor
+                if is3, cap = [700 500]; else, cap = [900 900]; end
+                [img, y, x] = core.doppler.unfoldMap(V, u, cap(1), cap(2));
+                y = y / du;
+                yl = [app.P.rMin_m, app.P.rMax_m] / du;
+                if sp.dfOn
+                    xl = [app.P.rdotMin_mps, app.P.rdotMax_mps];  xlab = 'Range rate (m/s, unfolded; + opening)';
+                else
+                    xl = [x(1) - 0.5, x(end) + 0.5];  xlab = 'Pulse n (slow time)';
+                end
+                bR = u.bR_m / du;  bD = u.bD_mps;
+            else
+                y = w.range_m / du;
+                if sp.dfOn
+                    x = flipud(sp.rdot_mps);  img = V(:, end:-1:1);    % range rate ascending
+                    xlab = 'Range rate (m/s, folded; + opening)';
+                else
+                    x = (0:w.N-1).';  img = V;  xlab = 'Pulse n (slow time)';
+                end
+                dx = (x(end) - x(1)) / max(numel(x) - 1, 1);
+                xl = [x(1) - dx/2, x(end) + dx/2];  yl = [0, 1.03 * w.Runamb_m / du];
+                bR = w.Runamb_m / du;  bD = [];
+            end
             if is3
-                [Zd, yd, xd] = DopplerFilterExplorer.maxPool(img, y, x, 400, 256);   % fewer points, peaks kept
+                if unf, Zd = img; yd = y; xd = x(:).';
+                else, [Zd, yd, xd] = DopplerFilterExplorer.maxPool(img, y, x, 400, 256); end   % peaks kept
                 set(H.surf, 'XData', xd, 'YData', yd, 'ZData', Zd, 'CData', Zd, 'Visible', 'on');
                 set(H.img, 'Visible', 'off');
             else
@@ -429,36 +457,71 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 if is3, view(H.map, -35, 35); else, view(H.map, 2); end
                 app.MapMode = app.P.plotDim;
             end
-            dx = (x(end) - x(1)) / max(numel(x) - 1, 1);
-            yu = w.Runamb_m / du;
-            if is3, zz = [lo, hi + 0.02 * (hi - lo)]; else, zz = []; end
-            app.holdLim(H.map, ['map' app.P.plotDim(1) num2str(sp.dfOn)], [x(1) - dx/2, x(end) + dx/2], [0, 1.03 * yu], zz);
-            xl = H.map.XLim;
+            key = ['map' app.P.plotDim(1) num2str(sp.dfOn) app.P.mapFold(1)];
+            if unf                                    % new extents: start the held limits again
+                if ~isfield(app.Nat, 'unfExt') || ~isequal(app.Nat.unfExt, [xl yl])
+                    if isfield(app.Held, key), app.Held = rmfield(app.Held, key); end
+                    app.Nat.unfExt = [xl yl];
+                end
+            end
+            app.holdLim(H.map, key, xl, yl, zz);
+            xl = H.map.XLim;  yl = H.map.YLim;
             zt = hi * is3;                                             % overlays float above a surface
-            set(H.ecl, 'XData', xl([1 2 2 1]), 'YData', [0 0 1 1] * w.blank_m/du, 'ZData', lo * [1 1 1 1] * is3, ...
+            % eclipse band at the start of every range interval in view
+            Ru = w.Runamb_m / du;
+            if unf, kk = floor(yl(1) / Ru) : floor(yl(2) / Ru); else, kk = 0; end
+            y0 = kk(:) * Ru;  y1 = y0 + w.blank_m / du;  n = numel(kk);
+            ve = [repmat(xl(1), n, 1), y0; repmat(xl(2), n, 1), y0; repmat(xl(2), n, 1), y1; repmat(xl(1), n, 1), y1];
+            ve = ve(reshape(reshape(1:4*n, n, 4).', [], 1), :);        % 4 corners per band, in order
+            set(H.ecl, 'Vertices', [ve, lo * is3 * ones(4*n, 1)], 'Faces', reshape(1:4*n, 4, []).', ...
                 'Visible', cfg.sim.eclipseOn);
-            set(H.runamb, 'XData', xl, 'YData', [yu yu], 'ZData', [zt zt]);
+            % ambiguity-interval edges: dashed lines, and faint grey planes in 3-D
+            [lx, ly] = DopplerFilterExplorer.edgeLines(bR, bD, xl, yl);
             tc = [1 1 1] * ~is3;                                       % white on the image, black over a surface
-            set(H.runambTxt, 'Position', [xl(1), yu, zt], 'String', sprintf(' R_{unamb} = %.1f %s', yu, app.DistName), ...
-                'Color', tc);
-            set(H.runamb, 'Color', tc);
+            set(H.runamb, 'XData', lx, 'YData', ly, 'ZData', zt + 0 * lx, 'Color', tc);
+            if ~isempty(bR)
+                set(H.runambTxt, 'Position', [xl(1), bR(1), zt], 'Color', tc, 'Visible', 'on', ...
+                    'String', sprintf(' R_{unamb} = %.1f %s', Ru, U));
+            else
+                set(H.runambTxt, 'Visible', 'off');
+            end
+            [pv, pf] = DopplerFilterExplorer.edgePlanes(bR, bD, xl, yl, [lo, hi]);
+            set(H.planes, 'Vertices', pv, 'Faces', pf, 'Visible', is3 && ~isempty(pf));
+            % targets: truth (folded, or true range and range rate when unfolded), measured peak
             K = numel(c.truth);
             for k = 1:DopplerFilterExplorer.maxT
                 on = k <= K;
-                set([H.truHalo(k), H.truMk(k), H.measMk(k), H.tgtTxt(k)], 'Visible', on);
+                set([H.truHalo(k), H.truMk(k), H.tgtTxt(k)], 'Visible', on);
+                set(H.measMk(k), 'Visible', on && ~unf);
                 if ~on, continue, end
                 t = c.truth(k);  m = c.meas(k);
-                if sp.dfOn, xt = t.Rdot_fold_mps; xm = m.Rdot_mps; else, xt = (w.N-1)/2; xm = xt; end
+                if unf
+                    yt = t.R_c_m;  if sp.dfOn, xt = t.Rdot_c_mps; else, xt = (w.N-1)/2; end
+                else
+                    yt = t.R_fold_m;  if sp.dfOn, xt = t.Rdot_fold_mps; else, xt = (w.N-1)/2; end
+                end
+                if sp.dfOn, xm = m.Rdot_mps; else, xm = (w.N-1)/2; end
                 if lin, pk = 10^(m.peak_db/10); else, pk = m.peak_db; end
                 zk = is3 * (max(pk, lo) + 0.03 * (hi - lo));
                 wd = 2 + (k == app.Sel);
-                set(H.truHalo(k), 'XData', xt, 'YData', t.R_fold_m/du, 'ZData', zk, 'LineWidth', wd + 2);
-                set(H.truMk(k), 'XData', xt, 'YData', t.R_fold_m/du, 'ZData', zk, 'LineWidth', wd);
+                set(H.truHalo(k), 'XData', xt, 'YData', yt/du, 'ZData', zk, 'LineWidth', wd + 2);
+                set(H.truMk(k), 'XData', xt, 'YData', yt/du, 'ZData', zk, 'LineWidth', wd);
                 set(H.measMk(k), 'XData', xm, 'YData', m.R_m/du, 'ZData', zk);
-                set(H.tgtTxt(k), 'Position', [xt, t.R_fold_m/du, zk], 'Color', DopplerFilterExplorer.colTgt(k, :));
+                set(H.tgtTxt(k), 'Position', [xt, yt/du, zk], 'Color', DopplerFilterExplorer.colTgt(k, :));
             end
+            if unf
+                legs = {'Truth (true range and range rate, CPI centre)', 'Measured peak (folded map only)'};
+                if sp.dfOn, A = sprintf(', every λ·PRF/2 = %.1f m/s', sp.rdotAmb_mps); else, A = ''; end
+                info = sprintf('%d range x %d range-rate ambiguity intervals; edges every R_unamb = %.1f %s%s', ...
+                    u.nAmbR, u.nAmbD, Ru, U, A);
+            else
+                legs = {'Truth (target colour, folded, CPI centre)', 'Measured peak (interpolated)'};
+                info = sprintf('One unambiguous interval: 0 – %.1f %s, ±%.1f m/s', Ru, U, sp.rdotAmb_mps / 2);
+            end
+            ui.SignalChainAppBase.sset(H.mapLeg, 'String', legs);
+            ui.SignalChainAppBase.sset(H.foldTxt, 'Text', info);
             ui.SignalChainAppBase.sset(H.map.XLabel, 'String', xlab);
-            ui.SignalChainAppBase.sset(H.map.YLabel, 'String', sprintf('Range (%s)', app.DistName));
+            ui.SignalChainAppBase.sset(H.map.YLabel, 'String', sprintf('Range (%s)', U));
             onoff = {'off', 'on'};
             ui.SignalChainAppBase.sset(H.map.Title, 'String', sprintf('%s over %d channels   |   pulse compression %s, Doppler filtering %s', ...
                 upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}));
@@ -703,10 +766,12 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 'Doppler FFT: %d points (%s) for N = %d pulses\n', ...
                 'Doppler resolution PRF/N = %.2f Hz = %.2f m/s; bin spacing %.2f Hz\n', ...
                 'Unambiguous range rate ±%.1f m/s (blind speed %.1f m/s)\n', ...
-                'Doppler gain (Σw)²/Σw² = %.2f dB (10 log N = %.2f)'], ...
+                'Doppler gain (Σw)²/Σw² = %.2f dB (10 log N = %.2f)\n', ...
+                'Interest %.0f–%.0f %s, %+.0f…%+.0f m/s: %d range x %d range-rate intervals'], ...
                 10*log10(w.pcGain), app.P.pcTaper, app.P.pcTaperPlacement, sp.nfft, stops{app.P.dopFftStep + 1}, ...
                 w.N, sp.dopRes_hz, sp.rdotRes_mps, w.prf_hz/sp.nfft, sp.rdotAmb_mps/2, sp.rdotAmb_mps, ...
-                10*log10(sp.dfGain), 10*log10(w.N));
+                10*log10(sp.dfGain), 10*log10(w.N), app.P.rMin_m/du, app.P.rMax_m/du, app.DistName, ...
+                app.P.rdotMin_mps, app.P.rdotMax_mps, sp.unf.nAmbR, sp.unf.nAmbD);
             part = '';  if a.Mfull(end) < a.M, part = sprintf(' (the last has %d)', a.Mfull(end)); end
             app.C.roAnt.Text = sprintf([ ...
                 'd = %.3f λ, aperture %.2f m\n', ...
@@ -858,7 +923,14 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addDropdown(G, 'dfTaper', 'Doppler taper', wins, wins);
             sl = app.addSlider(G, 'dopFftStep', 'Doppler FFT size (zero padding)', struct('fmt', '%.0f'));
             sl.MajorTicks = 0:4;  sl.MajorTickLabels = {'N', '2^k', '2x', '4x', '8x'};
-            app.C.roProc = app.addReadout(G, 5);
+            app.addSubhead(G, 'Extent of interest (unfolded map)');
+            ext = struct('scale', 1e3, 'fmt', '%.1f', 'dist', true, 'lim', [0 1000], 'box', [0 2000]);
+            app.addSlider(G, 'rMin_m', 'Min range of interest (%s)', ext);
+            app.addSlider(G, 'rMax_m', 'Max range of interest (%s)', setf(ext, 'lim', [1 1000], 'box', [1 2000]));
+            rr = struct('fmt', '%.0f', 'lim', [-3000 3000]);
+            app.addSlider(G, 'rdotMin_mps', 'Min range rate of interest (m/s, + opening)', rr);
+            app.addSlider(G, 'rdotMax_mps', 'Max range rate of interest (m/s, + opening)', rr);
+            app.C.roProc = app.addReadout(G, 6);
 
             % ---------------- left 5: Kinematics (sub-panels: Ownship, Target 1, Target 2, ...)
             G = app.addSection('Kinematics', true, 'scene');
@@ -907,7 +979,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 'VerticalAlignment', 'top');
 
             % ---------------- view "scene": processed datacube (x = range rate, y = range)
-            g = uigridlayout(app.L.map, [1 1], 'Padding', [4 4 4 4]);
+            g = uigridlayout(app.L.map, [2 1], 'RowHeight', {30, '1x'}, 'Padding', [4 2 4 4], 'RowSpacing', 2);
+            gt = uigridlayout(g, [1 2], 'ColumnWidth', {190, '1x'}, 'Padding', [0 0 0 0]);
+            app.C.foldGroup = DopplerFilterExplorer.toggles(gt, '', {'Folded', 'Unfolded'}, {'folded', 'unfolded'}, ...
+                [86 86], {'One unambiguous interval in range and range rate (what the processor sees)', ...
+                'The folded map tiled over the extents of interest (Signal processing panel): every R_unamb in range, every λ·PRF/2 in range rate'}, ...
+                @(v) app.onControl('mapFold', v, false));
+            H.foldTxt = uilabel(gt, 'Text', '', 'FontSize', 10, 'FontColor', [0.35 0.35 0.35]);
             ax = uiaxes(g);
             ui.SignalChainAppBase.styleAxes(ax);
             H.img = imagesc(ax, [0 1], [0 1], zeros(2));
@@ -917,7 +995,10 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             colormap(ax, parula(256));
             H.cbar = colorbar(ax);
             zlabel(ax, 'dB');
-            H.ecl = patch(ax, NaN(1, 4), NaN(1, 4), [0.6 0.6 0.6], 'FaceAlpha', 0.45, 'EdgeColor', 'none');
+            H.ecl = patch(ax, 'Faces', 1:4, 'Vertices', NaN(4, 3), 'FaceColor', [0.6 0.6 0.6], 'FaceAlpha', 0.45, ...
+                'EdgeColor', 'none');
+            H.planes = patch(ax, 'Faces', 1:4, 'Vertices', NaN(4, 3), 'FaceColor', [0.5 0.5 0.5], 'FaceAlpha', 0.07, ...
+                'EdgeColor', [0.45 0.45 0.45], 'EdgeAlpha', 0.3, 'Visible', 'off');   % faint: ambiguity edges
             H.runamb = plot3(ax, [NaN NaN], [NaN NaN], [0 0], 'w--', 'LineWidth', 1.5);
             H.runambTxt = text(ax, NaN, NaN, '', 'Color', 'w', 'FontSize', 10, 'HorizontalAlignment', 'left', ...
                 'VerticalAlignment', 'top');
@@ -928,7 +1009,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 H.measMk(k)  = plot3(ax, NaN, NaN, NaN, 'o', 'MarkerSize', 7, 'Color', [0.9 0 0], 'MarkerFaceColor', [0.9 0 0]);
                 H.tgtTxt(k)  = text(ax, NaN, NaN, sprintf('    %d', k), 'Color', col, 'FontSize', 11, 'FontWeight', 'bold');
             end
-            legend(ax, [plot(ax, NaN, NaN, 's', 'MarkerSize', 12, 'Color', [0.25 0.25 0.25], 'LineWidth', 2), ...
+            H.mapLeg = legend(ax, [plot(ax, NaN, NaN, 's', 'MarkerSize', 12, 'Color', [0.25 0.25 0.25], 'LineWidth', 2), ...
                 plot(ax, NaN, NaN, 'o', 'MarkerSize', 7, 'Color', [0.9 0 0], 'MarkerFaceColor', [0.9 0 0])], ...
                 {'Truth (target colour, CPI centre)', 'Measured peak (interpolated)'}, 'Location', 'northeast', ...
                 'AutoUpdate', 'off');
@@ -1073,9 +1154,10 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % A titled row of mutually exclusive toggle buttons; cb(value) on a change.
             bg = uibuttongroup(T, 'Title', title, 'FontSize', 10, ...
                 'SelectionChangedFcn', @(~, e) cb(e.NewValue.UserData));
-            x = 6;
+            x = 6;  y = 6;
+            if isempty(title), bg.BorderType = 'none'; x = 0; y = 3; end
             for k = 1:numel(labels)
-                uitogglebutton(bg, 'Text', labels{k}, 'Position', [x 6 widths(k) 24], 'UserData', data{k}, ...
+                uitogglebutton(bg, 'Text', labels{k}, 'Position', [x y widths(k) 24], 'UserData', data{k}, ...
                     'Tooltip', tips{k});
                 x = x + widths(k) + 4;
             end
@@ -1134,6 +1216,24 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         function c = blockCentres(v, q, n)
             idx = min((0:n-1).' * q + (q + 1)/2, numel(v));
             c = interp1(1:numel(v), v, idx);
+        end
+
+        function [X, Y] = edgeLines(bR, bD, xl, yl)
+            % Dashed edges of the ambiguity intervals: y = bR across, x = bD up (one NaN-separated line).
+            X = [reshape([repmat(xl, numel(bR), 1), NaN(numel(bR), 1)].', 1, []), ...
+                 reshape([bD(:), bD(:), NaN(numel(bD), 1)].', 1, [])];
+            Y = [reshape([bR(:), bR(:), NaN(numel(bR), 1)].', 1, []), ...
+                 reshape([repmat(yl, numel(bD), 1), NaN(numel(bD), 1)].', 1, [])];
+            if isempty(X), X = NaN; Y = NaN; end
+        end
+
+        function [V, F] = edgePlanes(bR, bD, xl, yl, zl)
+            % Vertical planes through the ambiguity edges (3-D map): y = bR and x = bD, from zl(1) to zl(2).
+            V = zeros(0, 3);
+            for b = bR(:).', V = [V; xl(1) b zl(1); xl(2) b zl(1); xl(2) b zl(2); xl(1) b zl(2)]; end %#ok<AGROW>
+            for b = bD(:).', V = [V; b yl(1) zl(1); b yl(2) zl(1); b yl(2) zl(2); b yl(1) zl(2)]; end %#ok<AGROW>
+            F = reshape(1:size(V, 1), 4, []).';
+            if isempty(F), V = NaN(4, 3); F = zeros(0, 4); end
         end
 
         function lim = sceneLimits(objs, tEnd)

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 verified: 2026-11-28
 files: [+core/+doppler/, +core/+scene/, tests/DopplerCoreTest.m, tests/SceneCoreTest.m]
 tags: [concept, doppler]
@@ -14,6 +14,9 @@ time) at each range sample: Z(m, k) = Σ_n w_n Y(m, n) e^{−j2πkn/nfft}.
 - Echo phase per pulse φ_n = −4πR_n/λ, so f_d = −2Ṙ/λ (positive closing).
 - Doppler resolution PRF/N = 1/CPI; range-rate resolution λ/(2·CPI).
 - Doppler folds at ±PRF/2; unambiguous range-rate interval λ·PRF/2; blind speeds k·λ·PRF/2.
+- Unfolding: a target at R + k·R_unamb or Ṙ + m·λ·PRF/2 falls in the same folded cell, so the
+  unfolded map over extents of interest is the folded map tiled k × m times; the number of
+  intervals the extents touch is how many ambiguities a PRF leaves to resolve (App 4 Unfolded map).
 - Zero padding samples the same filters more finely; it adds no resolution (d02: padded bins at
   every 4th point equal the unpadded FFT to 1e-12).
 - Gain on a bin: (Σw)²/Σw² = N·(taper loss); noise stays at unit power ([[noise-normalized-processing]]).
@@ -37,4 +40,5 @@ time) at each range sample: Z(m, k) = Σ_n w_n Y(m, n) e^{−j2πkn/nfft}.
 | Noise-free errors at t_c | −0.004 range bins, −0.003 Doppler bins | d05 |
 | Chebyshev 60 dB taper loss, PC / DF | −1.83 / −1.83 dB | d04 |
 | Sweep at 50 m/s², centroid vs f_d(t_c) | 31.4 Hz; −208.37 vs −208.16 Hz | d06 |
+| Unfolded extents 0–300 km, ±1000 m/s | 2 range × 9 range-rate intervals; true cell = folded peak 15.33 dB | d10 (2026-11-29) |
 | LFM peak shift at f_d = 20.0 kHz | −7.337 samples (pred. −7.325) | d08 |

@@ -21,7 +21,7 @@ Full test suite: 109/109 pass, 108 s (2026-11-29, after the App 4 layout revisio
 ## Next
 1. **Doppler Filter Explorer** (App 4): M1 core and M2 layout done 2026-11-28; three rounds of
    revisions 2026-11-29 (last: held scales, Kinematics sub-panels, ENU, subarray ratio, failures,
-   element patterns, global km/nmi). Next **M3**: more
+   element patterns, global km/nmi; round 4: unfolded map and extents of interest). Next **M3**: more
    cuts (slow-time phase vs −4πR/λ, truth over the CPI, truth-vs-measured table), presets (one
    teaching point each); then M4 companion script, README section, guide.
 2. Beamforming app after that (angle response; channels already in the cube).
