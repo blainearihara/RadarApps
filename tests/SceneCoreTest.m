@@ -106,7 +106,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             cfg = core.doppler.config(core.doppler.defaultParams());
             sc = core.scene.trajectory(cfg);
             [~, gen] = core.scene.dataCube(cfg, sc);
-            lam = 299792458 / 470e6;  T = 183 / 1e6;  M = 60 / cfg.ant.numChan;
+            lam = 299792458 / 470e6;  T = 183 / 1e6;  M = cfg.ant.M;
             db = @(x) 10*log10(x);
             snr = db(60*114) + db(60*0.2) + db(M*0.2) + db(lam^2) + cfg.tgt(1).rcs_dbsm + db(T) ...
                 - db((4*pi)^3) - db(1.380649e-23*290) - 5 - 5 - 2*0.0015*111.12 - 4*db(111120);
@@ -221,7 +221,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
 
         function t14_badParametersAreRejected(tc)
             p = core.doppler.defaultParams();
-            q = p;  q.numChan = 7;   tc.verifyError(@() core.doppler.config(q), 'doppler:badParam');
+            q = p;  q.subarrayRatio = 11;  tc.verifyError(@() core.doppler.config(q), 'doppler:badParam');
             q = p;  q.t0_s = 31;     tc.verifyError(@() core.doppler.config(q), 'doppler:badParam');
             q = p;  q.targets = repmat(core.scene.makeTarget(), 9, 1);
             tc.verifyError(@() core.doppler.config(q), 'doppler:badParam');
@@ -229,6 +229,56 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             q = p;  q.cpi_s = 0.005; q.prf_hz = 200;  tc.verifyError(@() core.doppler.config(q), 'doppler:badParam');
             q = p;  q.targets = [];  cfg = core.doppler.config(q);
             tc.verifyEmpty(cfg.tgt);
+        end
+        function t15_subarrayRatioAndFailedElements(tc)
+            % 61 elements at 3:1 -> 21 channels, the last holds 1 element; channel gain g_e M_c
+            p = SceneCoreTest.radial(50e3, 0, 0, 'numElem', 61, 'subarrayRatio', 3);
+            cfg = core.doppler.config(p);
+            [~, ~, ~, ~, S, E2] = core.scene.arrayGains(cfg, 0, 0);
+            Gc = cfg.ant.ge * E2 * abs(S).^2 ./ cfg.ant.Malive.';
+            fprintf('t15 %d elements at %d:1 -> %d channels, last has %d; channel gains %.2f ... %.2f\n', ...
+                cfg.ant.numElem, cfg.ant.M, cfg.ant.numChan, cfg.ant.Mfull(end), Gc(1), Gc(end));
+            tc.verifyEqual(cfg.ant.numChan, 21);
+            tc.verifyEqual(cfg.ant.Mfull(end), 1);
+            tc.verifyEqual(Gc, cfg.ant.ge * cfg.ant.Mfull.', 'RelTol', 1e-12);
+            % 10 % failed (6 of 60): transmit loses Pt Gt ~ N_alive^2 -> 20 log10(54/60) at the beam
+            p = core.doppler.defaultParams();  p.noiseOn = false;
+            cfg0 = core.doppler.config(p);  [~, g0] = core.scene.dataCube(cfg0, core.scene.trajectory(cfg0));
+            p.failPct = 10;
+            cfg1 = core.doppler.config(p);  [X1, g1] = core.scene.dataCube(cfg1, core.scene.trajectory(cfg1));
+            d = g1.snrCh0_db(1) - g0.snrCh0_db(1);
+            fprintf('t15 %d of 60 failed (%s): transmit loss %.3f dB (20log10(54/60) = %.3f)\n', ...
+                numel(cfg1.ant.failed), mat2str(cfg1.ant.failed.'), d, 20*log10(54/60));
+            tc.verifyEqual(numel(cfg1.ant.failed), 6);
+            tc.verifyEqual(d, 20*log10(54/60), 'AbsTol', 1e-9);
+            dead = find(cfg1.ant.Malive == 0);
+            tc.verifyEqual(nnz(X1(:, :, dead)), 0);            % a channel with no working element is silent
+        end
+
+        function t16_elementPatterns(tc)
+            p = core.doppler.defaultParams();
+            p.elemPattern = 'Cosine';  cfg = core.doppler.config(p);
+            [~, ~, ~, ~, ~, E2] = core.scene.arrayGains(cfg, [0; 60; 0], [0; 0; 45]);
+            tc.verifyEqual(E2, [1; cosd(60)^3; cosd(45)^3], 'AbsTol', 1e-12);    % cos^1.5 field
+            p.elemPattern = 'Sinc';  cfg = core.doppler.config(p);
+            [~, ~, ~, ~, ~, E2] = core.scene.arrayGains(cfg, [0; 30], [0; 0]);
+            fprintf('t16 cosine 1.5 at 60 deg: %.4f (cos^3 = %.4f); sinc 60 deg BW at 30 deg: %.3f dB\n', ...
+                cosd(60)^3, cosd(60)^3, 10*log10(E2(2)));
+            tc.verifyEqual(10*log10(E2(2)), -3.01, 'AbsTol', 0.01);
+        end
+
+        function t17_relativeRaeRoundTrip(tc)
+            cfg = core.doppler.config(core.doppler.defaultParams());
+            [r, az, el] = core.scene.relativeRae(cfg, cfg.tgt(1).pos0);
+            tc.verifyEqual([r az el], [111120 0 0], 'AbsTol', 1e-6);
+            pos = [-90e3, 60e3, 12e3];                                 % an ENU point off the beam
+            [r, az, el] = core.scene.relativeRae(cfg, pos);
+            p = core.doppler.defaultParams();
+            p.targets = core.scene.makeTarget('range_m', r, 'azOffset_deg', az, 'el_deg', el);
+            cfg2 = core.doppler.config(p);
+            fprintf('t17 ENU %s -> R %.1f m, az offset %.3f, el %.3f -> ENU %s\n', mat2str(pos), r, az, el, ...
+                mat2str(cfg2.tgt(1).pos0, 9));
+            tc.verifyEqual(cfg2.tgt(1).pos0, pos, 'AbsTol', 1e-6);
         end
     end
 end

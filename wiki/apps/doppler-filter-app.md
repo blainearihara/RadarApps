@@ -78,15 +78,41 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
   legend identifies the objects. Each target has a dashed line of sight to the ownship in its own
   colour, drawn above the beam-centre line (not in the legend, by request).
 
+## Third round of revisions (Blaine, 2026-11-29)
+- **Fixed plot scales:** axes keep their scale while parameters change ("reasonable assumptions
+  are sufficient"). Implemented as held, grow-only limits: they widen only when the data needs
+  more room, are dropped when plot dimension, scale or distance unit change, and a **Rescale
+  plots** button (top bar) fits them again. A user zoom is kept until the limits must grow.
+  Scene box = all tracks over 0…30 s (+10 km); dB limits in 5 dB steps; linear to 1–2–5 × 10^k.
+- **Kinematics sub-panels:** Ownship and one Target k panel each, collapsible; Add target
+  spawns a panel, Remove hides it (panels are reused). Opening a target panel selects it
+  (cuts, highlight). The target selector dropdown is gone.
+- **Target Position East / North / Up** (t = 0, km or nmi) after range / azimuth offset /
+  elevation; editing ENU recomputes range, offset and elevation (`core.scene.relativeRae`), editing
+  those moves ENU. ENU is derived (not stored): the placement stays relative to the beam.
+- Datacube map has grid + minor grid; truth squares are drawn in each **target's colour** (white
+  halo behind) to match the scenario markers.
+- **Subarray ratio r:1** (1–10, default 3) replaces the channel count: consecutive elements,
+  a partial last group is its own channel (61 at 4:1 → 16 channels, last with 1).
+- Antenna: grid + minor grid on the 3-D patterns too (box shown, tick labels hidden);
+  **3-D pattern grid step** (0.5–10°, default 2°, from APE); **failed elements (%)** with a
+  **Randomize failed elements** button (failed elements are silent on transmit and receive; red ×
+  in the geometry); **element pattern** Isotropic / Cosine roll-off / Sinc roll-off with its
+  shape sliders (from APE, `core.array.elementPattern`).
+- **Distance unit km | nmi** moved to the top bar, global: scene axes, map, range cut, read-outs
+  and every distance slider (ownship and target ENU, target range).
+
 ## Layout (M2, revised 2026-11-29) — [[signal-chain-app-base]]
 - Top bar: scene time t0, Pulse compression / Doppler filtering checkboxes, Max | Mean over
   channels, Plot dimension 2D | 3D, Plot scale dB | Linear, Main figures (Scene & datacube |
-  Pulse | Antenna), update time, Reset all.
+  Pulse | Antenna), update time, Rescale plots, Reset all. (Distance unit added after Plot
+  scale, round 3.)
 - Left accordion: Simulation (Swerling, Randomize RCS draw, New noise, noise / eclipse /
   fast-time Doppler, km / nmi) · Antenna (beam azimuth, elements, channels, spacing, power, gain,
   NF, losses) · Waveform (f_c + λ, PRF, CPI, duty, B, osf, modulation) · Signal processing (tapers,
-  Doppler FFT size N / 2^k / 2x / 4x / 8x) · Kinematics (ownship ENU p/v/a; targets: selector +
-  Add / Remove, range, azimuth offset, elevation, ENU v/a, RCS). Read-outs under each section.
+  Doppler FFT size N / 2^k / 2x / 4x / 8x) · Kinematics (+ Add target; sub-panels Ownship and
+  Target k as in round 3). Read-outs under each section. (Round 3: Antenna has subarray ratio,
+  failed %, element pattern, pattern grid step; km/nmi left Simulation.)
 - Scenario: 3-D ENU in the ScenarioGenerator style (faded track from t = 0 to t0, black-edged
   marker, fixed-length velocity arrow, drop/projection lines, LOS lines, dash-dot beam centre),
   view(−20, 45); View dropdown zooms on the ownship or a target to show its CPI track.
@@ -99,11 +125,16 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
   element pattern (3-D, isotropic), azimuth cut (transmit, one channel, element, beam, targets).
   Views not shown are redrawn only when opened (stale flags).
 - Recompute levels: full · from PC · from DF · map only (only what the changed group needs).
-- Scripting: `setTarget`, `addTarget`, `removeTarget`, `selectTarget`, `setSceneView`, `showTab`,
+- Scripting: `setTarget` (also `posE_m` / `posN_m` / `posU_m`), `addTarget`, `removeTarget`, `selectTarget`,
+  `randomizeFailures`, `rescalePlots`, `setSceneView`, `showTab`,
   `showFigures`, `showTab` (range, doppler, geometry, element, uv, array), `randomizeRcs`,
   `newNoise`, `result`, `timeParamUpdates`. (`setSceneView` removed 2026-11-29.)
 
 ## Update rates (visible figure, display awake)
+2026-11-29 after round 3 (hidden figure, a07): full recompute 290 ms, from Doppler filtering
+159 ms, map only 88 ms; with the antenna view open a t0 drag redraws the antenna figures too
+(409 ms/update, 2D) — *noted, not fixed*.
+
 2026-11-29 after the second revisions (minor grids everywhere), warmed up: full recompute (t0)
 235 ms in 3D, 232 ms in 2D. Before them: 180–230 ms (2D), ~200 ms (3D); map only ~105 ms.
 First updates after opening run ~2x slower.

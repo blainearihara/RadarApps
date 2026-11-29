@@ -10,9 +10,10 @@ function [X, gen] = dataCube(cfg, sc)
 %     ref), applied as a frequency-domain phase ramp: S(f) e^{-j 2 pi f tau_n}, so fractional
 %     delays are exact for a band-limited pulse and the echo walks smoothly in range.
 %   - Optional fast-time Doppler e^{j 2 pi f_n t} across the pulse (t about the pulse centre).
-%   - Spatial phase per channel, relative to the beam: channels steered to the beam are in phase
-%     for a target at the beam centre.
-%   - Amplitude: noise is unit power per complex sample, and A_n^2 = SNR_n F / N_T, so the
+%   - Each channel sums its working elements, phase-steered to the beam (core.scene.arrayGains):
+%     channels are in phase for a target at the beam centre; failed elements contribute nothing.
+%   - Amplitude: noise is unit power per complex sample per channel, and |A_{n,c}|^2 =
+%     SNR_{n,c} F / N_T with SNR_{n,c} from the range equation and the channel's gain, so the
 %     noise-normalized matched filter returns the range-equation SNR (F = Swerling factor).
 %   - Eclipsing: the receiver is off while transmitting, samples 0 ... N_T-1 of each PRI are 0.
 %   gen(k): swFactor, snrCh0_db (range equation, per pulse), snrCh_db (with F), amp,
@@ -30,11 +31,14 @@ gen = struct('swFactor', cell(K, 1), 'snrCh0_db', [], 'snrCh_db', [], 'amp', [],
     'delay_samp', [], 'phase_rad', []);
 for k = 1:K
     kin = sc.tgt(k).kin;
-    [Gt, Gr, phT, phR] = core.scene.arrayGains(cfg, kin.u);
-    snr0 = core.scene.rangeEquation(cfg, kin.R_m, Gt, Gr, cfg.tgt(k).rcs_dbsm);
+    [Gt, Gr, phT, ~, Sc, E2] = core.scene.arrayGains(cfg, kin.az_deg, kin.el_deg);
+    snr0 = core.scene.rangeEquation(cfg, kin.R_m, Gt, Gr, cfg.tgt(k).rcs_dbsm);   % reference channel
+    snrI = core.scene.rangeEquation(cfg, kin.R_m, Gt, 1, cfg.tgt(k).rcs_dbsm);    % unit receive gain
     rr.Substream = k;
     F    = core.scene.swerling(cfg.sim.swerling, rr);
-    amp  = sqrt(10.^(snr0/10) * F / NT);                            % per-sample amplitude
+    amp  = sqrt(10.^(snr0/10) * F / NT);                            % per-sample amplitude (reference)
+    % channel c: field sqrt(g_e E2 / M_c) S_c, so |.|^2 = channel gain G_c (unit noise per channel)
+    st   = sqrt(10.^(snrI/10) * F / NT) .* sqrt(a.ge * E2) .* Sc ./ sqrt(max(a.Malive, 1)).';   % N x Nc
     d    = mod(2 * kin.R_m / cfg.c, w.pri_s) / w.dt_s;              % wrapped delay (samples)
     if cfg.sim.fastTimeDop
         P = fft(w.wf.s_tx .* exp(1j*2*pi * tp * kin.fd_hz.'), L);   % Doppler within the pulse
@@ -42,9 +46,8 @@ for k = 1:K
         P = repmat(S, 1, N);
     end
     E   = ifft(P .* exp(-1j*2*pi * f * d.'));                      % delayed pulses (L x N)
-    phi = -4*pi * kin.R_m / w.lambda_m + phT + phR;                 % slow-time phase (rad)
-    st  = exp(1j*2*pi * (kin.u - a.uBeam) * a.yChan_m.' / w.lambda_m);   % N x Nc
-    X   = X + (E .* (amp .* exp(1j*phi)).') .* reshape(st, 1, N, Nc);
+    phi = -4*pi * kin.R_m / w.lambda_m + phT;                       % slow-time phase (rad)
+    X   = X + (E .* exp(1j*phi).') .* reshape(st, 1, N, Nc);
     gen(k).swFactor  = F;
     gen(k).snrCh0_db = snr0;
     gen(k).snrCh_db  = snr0 + 10*log10(F);

@@ -3,7 +3,8 @@ function cfg = config(p, g)
 %   cfg = core.scene.config(p, g), p validated (e.g. core.doppler.validateParams), g from
 %   core.scene.timing. Plays the role of ref GetParams' simParams, for one look.
 %     cfg.wave  carrier, PRF/PRI, CPI, sampling grid, pulse (core.makeWaveform), range axis
-%     cfg.ant   uniform linear array along the body right axis, powers, gains, losses, beam
+%     cfg.ant   ULA along the body right axis: subarrays (ratio r:1, partial last one), failed
+%               elements, element pattern, powers, gains, losses, beam
 %     cfg.own   ownship state at t = 0: pos0, vel0, acc0 (1x3 ENU), heading0_deg (if stationary)
 %     cfg.tgt   target states at t = 0 (placed by range/angle), rcs
 %     cfg.sim   scene time t0, noise, seeds (noise, RCS), Swerling model, eclipsing, fast-time Doppler
@@ -38,12 +39,23 @@ cfg.wave = w;
 
 % ---- antenna: ULA along the body right axis, broadside = nose -----------------------------
 a.numElem = p.numElem;
-a.numChan = p.numChan;
-a.M       = p.numElem / p.numChan;               % elements per subarray (channel)
+a.M       = p.subarrayRatio;                       % elements per (full) subarray, ratio r:1
+a.numChan = ceil(p.numElem / a.M);                 % receive channels; the last may be partial
 a.d_m     = p.elemSpacing_m;
 a.yElem_m = ((0:a.numElem-1).' - (a.numElem-1)/2) * a.d_m;     % element positions (m)
-a.yChan_m = mean(reshape(a.yElem_m, a.M, a.numChan), 1).';     % subarray phase centres (m)
-a.ySub_m  = ((0:a.M-1).' - (a.M-1)/2) * a.d_m;                 % positions within a subarray
+a.chan    = ceil((1:a.numElem).' / a.M);                        % channel of each element
+a.Mfull   = accumarray(a.chan, 1, [a.numChan 1]);               % elements per channel
+a.yChan_m = accumarray(a.chan, a.yElem_m, [a.numChan 1]) ./ a.Mfull;   % channel phase centres (m)
+a.ySub_m  = ((0:a.M-1).' - (a.M-1)/2) * a.d_m;                 % positions within a full subarray
+% failed elements: a random failPct % of them, drawn with failSeed (they neither transmit nor receive)
+nf = round(p.failPct / 100 * a.numElem);
+a.alive = true(a.numElem, 1);
+a.failed = sort(randperm(RandStream('threefry', 'Seed', p.failSeed), a.numElem, nf)).';
+a.alive(a.failed) = false;
+a.Malive  = accumarray(a.chan, double(a.alive), [a.numChan 1]);  % alive elements per channel
+a.chanMat = sparse(a.chan, (1:a.numElem).', double(a.alive), a.numChan, a.numElem);   % channel sums
+a.elem = struct('element', p.elemPattern, 'backBaffle', false, 'cosPowAz', p.cosPowAz, ...
+    'cosPowEl', p.cosPowEl, 'sincBwAz_deg', p.sincBwAz_deg, 'sincBwEl_deg', p.sincBwEl_deg);
 a.Pe_w    = p.elemPower_w;
 a.ge      = 10^(p.elemGain_db/10);
 a.NF_db   = p.noiseFigure_db;

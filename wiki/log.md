@@ -96,3 +96,16 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   beside gains along azimuth. Scene zoom selector removed; dashed LOS per target ([[doppler-filter-app]]).
 - 109/109 pass in batches; full runTests in one MCP call crashed MATLAB ([[matlab-mcp]]).
   Update ~235 ms with minor grids.
+
+## [2026-11-29] session | App 4 round 3: held scales, kinematics sub-panels, ENU, antenna features
+- Blaine's 8 requests done: held (grow-only) axis limits + Rescale plots; Ownship / Target k
+  collapsible sub-panels (Add spawns, Remove hides); target Position E/N/U linked to range /
+  azimuth offset / elevation (`core.scene.relativeRae`); map grid + target-coloured truth squares.
+- Antenna: subarray ratio r:1 (1–10, partial last group = own channel) replaces the channel
+  count; failed elements % + Randomize; element pattern Isotropic / Cosine / Sinc; 3-D pattern grid
+  step; grids on the 3-D patterns. `arrayGains(cfg, az, el)` signature change.
+- km | nmi is now a global top-bar toggle (sliders re-scale via `o.dist`).
+- Tests: SceneCoreTest t15–t17 new, DopplerAppSmokeTest a09 new; batches all pass; checkcode 0.
+- Drift fixed: scene-core said mrg32k3a; the code uses threefry. Left: antenna redraw during t0
+  drags (roadmap), then M3.
+

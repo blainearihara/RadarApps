@@ -3,6 +3,7 @@ function tr = truth(cfg, sc, gen)
 %   tr = core.scene.truth(cfg, sc, gen)
 %   Per pulse (from t0): t_s, R_m, Rdot_mps, az_deg, el_deg, fd_hz, snrCh_db.
 %   At the CPI centre t_c (the reference for measurement errors):
+%   (SNRs are for the reference channel: a full, healthy subarray.)
 %     R_c_m, Rdot_c_mps, Rddot_c_mps2, az_c_deg, el_c_deg, azBeam_c_deg (from the beam centre),
 %     fd_c_hz, snrCh_c_db (range equation at t_c, with the Swerling factor), swFactor
 %   Folded into what one PRF can see:
@@ -15,7 +16,7 @@ K = numel(sc.tgt);
 tr = struct('t_s', cell(K, 1));
 for k = 1:K
     kin = sc.tgt(k).kin;  kc = sc.tgt(k).kinC;
-    [Gt, Gr] = core.scene.arrayGains(cfg, kc.u);
+    [Gt, Gr] = core.scene.arrayGains(cfg, kc.az_deg, kc.el_deg);
     snrC = core.scene.rangeEquation(cfg, kc.R_m, Gt, Gr, cfg.tgt(k).rcs_dbsm);
     tr(k).t_s       = kin.t_s;
     tr(k).R_m       = kin.R_m;

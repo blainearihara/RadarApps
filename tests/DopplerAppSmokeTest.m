@@ -85,8 +85,12 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
         function a05_unitsViewsAndRandomDraws(tc)
             a = tc.App;
             a.setParam('distUnit', 'nmi');
-            tc.verifyEqual(a.Spec.t_range_m.scale, 1852);
-            tc.verifyEqual(a.Spec.t_range_m.ed.Value, 60, 'AbsTol', 1e-9);   % 111.12 km = 60 nmi
+            tc.verifyEqual(a.Spec.t1_range_m.scale, 1852);
+            tc.verifyEqual(a.Spec.t1_range_m.ed.Value, 60, 'AbsTol', 1e-9);   % 111.12 km = 60 nmi
+            tc.verifyEqual(a.Spec.ownE_m.scale, 1852);
+            tc.verifyEqual(a.H.rcLine.XData(end), a.result().cfg.wave.range_m(end) / 1852, 'AbsTol', 1e-9);
+            tc.verifySubstring(a.H.map.YLabel.String, 'nmi');
+            a.setParam('distUnit', 'km');
             a.showTab('doppler');  a.showTab('range');
             a.setParam('swerling', 1);
             f1 = a.result().truth.swFactor;
@@ -102,8 +106,8 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
 
         function a06_badValuesAreRejected(tc)
             a = tc.App;
-            tc.verifyError(@() a.setParam('numChan', 7), 'doppler:badParam');
-            tc.verifyEqual(a.P.numChan, 20);                     % unchanged
+            tc.verifyError(@() a.setParam('subarrayRatio', 11), 'doppler:badParam');
+            tc.verifyEqual(a.P.subarrayRatio, 3);                 % unchanged
             tc.verifyError(@() a.setParam('prf_hz', 1e6), 'doppler:badParam');
         end
 
@@ -150,6 +154,51 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             fprintf('a07 ms per update (hidden figure): full %.0f, from Doppler filtering %.0f, map only %.0f\n', ...
                 full, df, view);
             tc.verifyLessThan(full, 3000);
+        end
+
+        function a09_panelsLinksAntennaAndHeldScales(tc)
+            a = tc.App;
+            % Kinematics sub-panels: Ownship + one per target, spawned by Add, hidden by Remove
+            tc.verifyNumElements(a.TgtSub, 1);
+            a.addTarget();
+            tc.verifyNumElements(a.TgtSub, 2);
+            tc.verifyEqual(a.TgtSub(2).btn.Visible, matlab.lang.OnOffSwitchState.on);
+            % ENU position <-> range / azimuth offset / elevation
+            p0 = a.result().cfg.tgt(2).pos0;
+            a.setTarget(2, 'posE_m', p0(1) + 2000);
+            p1 = a.result().cfg.tgt(2).pos0;
+            tc.verifyEqual(p1, p0 + [2000 0 0], 'AbsTol', 1e-6);
+            tc.verifyEqual(a.Spec.t2_posE_m.ed.Value, p1(1) / 1e3, 'AbsTol', 1e-9);
+            a.setTarget(2, 'range_m', 120e3);
+            tc.verifyEqual(norm(a.result().cfg.tgt(2).pos0 - a.result().cfg.own.pos0), 120e3, 'AbsTol', 1e-6);
+            a.removeTarget(2);
+            tc.verifyEqual(a.TgtSub(2).btn.Visible, matlab.lang.OnOffSwitchState.off);
+            % subarray ratio, failed elements, element pattern
+            a.setParams(struct('numElem', 61, 'subarrayRatio', 4));
+            c = a.result().cfg.ant;
+            tc.verifyEqual(c.numChan, 16);
+            tc.verifyEqual(c.Mfull(end), 1);                              % 61 = 15 x 4 + 1
+            a.setParam('failPct', 10);
+            f1 = a.result().cfg.ant.failed;
+            tc.verifyNumElements(f1, 6);
+            a.randomizeFailures();
+            tc.verifyNotEqual(a.result().cfg.ant.failed, f1);
+            a.setParam('elemPattern', 'Cosine');
+            a.showFigures('antenna');  a.showTab('element');
+            tc.verifyEqual(a.H.elG3.Visible, matlab.lang.OnOffSwitchState.on);
+            a.setParam('patternStep_deg', 5);
+            tc.verifyEqual(size(a.H.surfEl.Surf.ZData), [37 73]);         % el -90:5:90 x az -180:5:180
+            a.showFigures('scene');
+            % held scales: a slider move does not shrink the map; Rescale fits again
+            a.setParam('t0_s', 0);
+            yl = a.H.map.YLim;  cl = a.H.map.CLim;
+            a.setParam('t0_s', 4);
+            tc.verifyEqual(a.H.map.YLim, yl);
+            tc.verifyGreaterThanOrEqual(diff(a.H.map.CLim), diff(cl));
+            a.rescalePlots();
+            tc.verifyNotEmpty(fieldnames(a.Held));
+            fprintf('a09 %d channels (last %d el.), %d failed, map y %.1f-%.1f km held\n', ...
+                c.numChan, c.Mfull(end), numel(f1), yl);
         end
     end
 end

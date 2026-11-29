@@ -8,8 +8,8 @@ function S = targetSchema()
 %   of 9 so the target stands out per channel, before beamforming (Blaine 2026-11-28).
 C = {
 'range_m'      'm'     111120  100    1e6    100   {}  'target' 'narwal_acc Targets(1).startEnu_m (60 nmi)' 'Range from the ownship at t = 0'
-'azOffset_deg' 'deg'   0       -30    30     0.1   {}  'target' 'Blaine 2026-11-28' 'Azimuth from the beam centre at t = 0 (e.g. +0.4 or -1.2 deg)'
-'el_deg'       'deg'   0       -30    30     0.1   {}  'target' 'narwal_acc (same altitude)' 'Elevation from the ownship level plane at t = 0'
+'azOffset_deg' 'deg'   0       -180   180    0.1   {}  'target' 'Blaine 2026-11-28' 'Azimuth from the beam centre at t = 0 (e.g. +0.4 or -1.2 deg)'
+'el_deg'       'deg'   0       -90    90     0.1   {}  'target' 'narwal_acc (same altitude)' 'Elevation from the ownship level plane at t = 0'
 'vE_mps'       'm/s'   300     -3000  3000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity East'
 'vN_mps'       'm/s'   -400    -3000  3000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity North'
 'vU_mps'       'm/s'   0       -1000  1000   1     {}  'target' 'narwal_acc Targets(1).velEnu_mps' 'Velocity Up'

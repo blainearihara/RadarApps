@@ -45,6 +45,11 @@ the existing ones ("a similar user interface and overall style" — Blaine, FFT 
   every plot that has both forms; plots with one form keep it. **Grid + minor grid on every plot,
   every plot zoomable.** Antenna figures follow APE's tab set: geometry, element pattern, u-v,
   array pattern (2D = az cut above el cut, ±180°).
+- (2026-11-29) **Fixed scales:** axis limits are held (grow-only) while parameters change, so
+  plots don't jump; a **Rescale plots** button refits; a look change (dimension, scale, unit)
+  refits. **Global distance unit (km | nmi)** in the top bar for every range/position plot and
+  control. Per-object settings live in **collapsible sub-panels** (Ownship, Target k); target
+  truth markers use the target's scenario colour.
 
 ## Rendering costs measured (2026-11-28, App 4)
 - Minor grid on a 3-D uiaxes: ~50 ms per frame (measured 2026-11-28); Blaine then asked for minor

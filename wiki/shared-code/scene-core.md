@@ -1,7 +1,7 @@
 ---
 status: active
-updated: 2026-11-28
-verified: 2026-11-28
+updated: 2026-11-29
+verified: 2026-11-29
 files: [+core/+scene/, +core/+doppler/]
 tags: [shared-code, motion-model, datacube, config]
 ---
@@ -30,11 +30,19 @@ Shared by the signal-chain apps (App 4 on; beamforming next). Why it exists:
   ([[scene-two-level-time]]).
 
 ## Echo model
-- `arrayGains`: uniform, phase-steered to the beam; G_t = N_e g_e |AF|², G_r = M g_e |AF_sub|².
+- `arrayGains(cfg, az, el)` (2026-11-29, was `(cfg, u)`): uniform, phase-steered to the beam,
+  element pattern E² from `core.array.elementPattern` (isotropic / cosine / sinc);
+  G_t = g_e E² |Σ_alive e^{jφ}|² / N_alive (P_t = N_alive P_e), per channel S_c over its working
+  elements, reference receive gain = one full healthy subarray M g_e E² |AF_sub|².
+- Subarrays (2026-11-29): ratio r = `subarrayRatio` consecutive elements per channel,
+  N_c = ceil(N/r), a partial last group is a channel (`chan`, `Mfull`, `Malive`, `chanMat`).
+  Failed elements: round(failPct·N/100) drawn with threefry seed `failSeed` (`failed`, `alive`).
+- `relativeRae(cfg, pos0)`: ENU at t = 0 → range, azimuth offset from the beam, elevation (the
+  inverse of the target placement; round trip exact, t17).
 - `rangeEquation`: SNR per channel per pulse (linear form of `ref/RadarRangeEquation.m`).
 - `swerling` ([[swerling-per-cpi]]); `dataCube`: `[N_PRI × N × N_c]`, frequency-domain delay,
-  phase −4πR_n/λ, channel phase 2π y_c (u − u_b)/λ, unit noise (RandStream mrg32k3a, substream 1
-  noise, 1+k target k), eclipse zeros; `truth`: per-pulse history, CPI-centre values, folding.
+  phase −4πR_n/λ, channel phase 2π y_c (u − u_b)/λ, unit noise (RandStream threefry, seed `seed`;
+  RCS draws threefry `rcsSeed`, substream k), eclipse zeros; `truth`: per-pulse history, CPI-centre values, folding.
 
 ## Conventions
 - Body frame: x right, y nose, z up; az = atan2(right, nose) > 0 to the right.

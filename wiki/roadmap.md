@@ -15,10 +15,13 @@ tags: [roadmap, status]
 | [[fft-explorer]] | done | done | done | done | done | done | done |
 | [[doppler-filter-app]] | done | M2 done | core + smoke | — | — | — | active |
 
-Full test suite: 109/109 pass, 108 s (2026-11-29, after the App 4 layout revisions).
+Full test suite: 109/109 pass, 108 s (2026-11-29, after the App 4 layout revisions). After round 3
+(2026-11-29) run in batches: scene/doppler core 32/32, other core 39/39, Doppler smoke 9/9 (new a09).
 
 ## Next
-1. **Doppler Filter Explorer** (App 4): M1 core and M2 layout done 2026-11-28. Next **M3**: more
+1. **Doppler Filter Explorer** (App 4): M1 core and M2 layout done 2026-11-28; three rounds of
+   revisions 2026-11-29 (last: held scales, Kinematics sub-panels, ENU, subarray ratio, failures,
+   element patterns, global km/nmi). Next **M3**: more
    cuts (slow-time phase vs −4πR/λ, truth over the CPI, truth-vs-measured table), presets (one
    teaching point each); then M4 companion script, README section, guide.
 2. Beamforming app after that (angle response; channels already in the cube).
@@ -27,7 +30,8 @@ Full test suite: 109/109 pass, 108 s (2026-11-29, after the App 4 layout revisio
 
 ## Noted, not fixed (ask before fixing)
 - App 4 update rate 240 ms at 20 channels (target ~30/s). Options to discuss: single precision,
-  lighter scene redraw, fewer channels while dragging.
+  lighter scene redraw, fewer channels while dragging. With the Antenna view open, a t0 drag
+  also redraws the antenna figures (409 ms/update, 2026-11-29): only the target markers depend on t0.
 - Code Analyzer: 5 warnings in `apps/MatchedFilterExplorer.m`, 3 in `apps/FFTExplorer.m`
   (pre-existing; seen 2026-11-27). Companion scripts and ArrayPatternExplorer: 0.
 - `MatlabApp_archive/` (in ClaudeProjects, outside the repo) still holds leftovers
