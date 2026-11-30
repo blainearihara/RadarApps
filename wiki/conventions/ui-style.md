@@ -57,6 +57,8 @@ the existing ones ("a similar user interface and overall style" — Blaine, FFT 
 - Changing titles, legends and colour limits every update forces axes re-layout: keep titles
   static (dynamic text as an in-axes `text`), avoid legends on fast-updating axes, step CLim.
 
+- (2026-11-30) The app never sets a slider's thumb while it is being dragged (it stops the drag).
+
 ## Rejected or removed (don't propose again without a new reason)
 - **Scene zoom selector (Scene / Ownship / Target k)** in App 4 — removed 2026-11-29; the legend
   identifies objects and the axes zoom instead.

@@ -127,3 +127,25 @@ each round, what was built, and choices Claude made that he may revisit.
   hold the cut (≈ 830 km across by default, so the tracks look small; zoom is kept).
 - Discarded: the first bullet ("2D datacube still ...") was a leftover (Blaine).
 
+## Seventh round (Blaine, 2026-11-30)
+- **nmi locked the target Range slider.** Not reproducible headless; likely cause: in nmi the
+  value the app puts back (m → nmi) differs from the thumb in the last bits, so `syncControls` set
+  the slider's Value during the drag, which stops a drag in the UI. Now the dragged slider's thumb is
+  never set by the app until release, and a thumb within 1e-9 is left alone (a13).
+- Target panels: **Align velocity to heading (left) | Remove target k (right)** at the top, above
+  the range slider.
+- **Pattern overlay as a dB polar plot** (Blaine chose from 3 options): radius(az) = R_t (1 +
+  M(az) / 20 dB), M = post-beamformed single-CPI SNR at the selected target's range R_t in that
+  direction (`core.doppler.cpiSnr`). Tip on the target at 0 dB margin, +20 dB = one more R_t,
+  −20 dB = centre. Default: +21.1 dB → tip at 2.06 R_t (was 417 km = 3.8 R_t on the R⁴ law).
+  Sidelobes show their own margin, so they look fat (≈ 0.9 R_t). Read-out above the plot.
+- Datacube truth markers: coloured square smaller and thinner (11.5 pt, 1.5 / 2.5 px), white halo
+  unchanged.
+- **"Humps" in the noise-free range cut** = far range sidelobes of the receive-only (mismatched)
+  Chebyshev taper: −41 dB at 0.3–0.9 T. ref/PulseCompression + ref/WaveformGenerator taper the
+  *transmitted* pulse and filter with its time-reversed conjugate (matched); that is our 'tx'
+  placement, now the App 4 default. d12 reproduces the ref steps (FFT 2^nextpow2(N_PRI), first
+  N_PRI outputs) and matches the app to 5.6e-16 after the N_T − 1 delay; far sidelobes −57.4 dB.
+  Cost: the Chebyshev 60 dB taper on transmit loses 4.60 dB of energy (vs 1.83 dB mismatch on
+  receive), so the default target is 9.3 dB per channel noise-free (was 12.1). 'rx' stays selectable.
+

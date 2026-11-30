@@ -38,6 +38,8 @@ Shared by the signal-chain apps (App 4 on; beamforming next). Why it exists:
 - Subarrays (2026-11-29): ratio r = `subarrayRatio` consecutive elements per channel,
   N_c = ceil(N/r), a partial last group is a channel (`chan`, `Mfull`, `Malive`, `chanMat`).
   Failed elements: round(failPct·N/100) drawn with threefry seed `failSeed` (`failed`, `alive`).
+- `core.doppler.cpiSnr(cfg, R, az, el, rcs)`: post-beamformed single-CPI SNR (dB); drives the
+  dB-polar pattern overlay (radius = R_t (1 + SNR/20 dB)).
 - `core.doppler.zeroDbRange(cfg, az, el, rcs)`: range of 0 dB post-beamformed single-CPI SNR per
   direction (bisection on log R, atmospheric loss included); scales the scenario pattern overlay.
 - `relativeRae(cfg, pos0)`: ENU at t = 0 → range, azimuth offset from the beam, elevation (the

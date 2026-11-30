@@ -55,6 +55,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         maxT = 8
         tSpan = 30              % s, end of the scene-time slider
         posNames = {'posE_m', 'posN_m', 'posU_m'}
+        patDb = 20              % dB of SNR margin per target range on the pattern overlay
     end
 
     methods
@@ -244,7 +245,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                     case {'chanView', 'chanSel', 'distUnit', 'plotDim', 'plotScale', 'patternStep_deg', 'mapFold', ...
                             'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps', 'patOverlay', 'patAlpha'}, lv = 4;
                     case {'dfOn', 'dfTaper', 'dopFftStep'}, lv = 3;
-                    case {'pcOn', 'pcTaper'}
+                    case 'pcOn', lv = 2;                  % the transmitted pulse does not change
+                    case 'pcTaper'
                         if strcmp(newP.pcTaperPlacement, 'rx') && strcmp(app.P.pcTaperPlacement, 'rx')
                             lv = 2;               % the transmitted pulse is unchanged
                         else
@@ -438,13 +440,15 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         end
 
         function pb = drawPattern(app)
-            % Two-way antenna pattern on the scenario: the azimuth cut through the beam (body level
-            % plane, el = 0), each direction drawn out to the range where the post-beamformed
-            % single-CPI SNR is 0 dB (core.doppler.zeroDbRange) for the selected target's RCS.
-            % Attached to the ownship at t0: array boresight = heading (nose), mainlobe steered to
-            % the beam azimuth. A target inside it ends up above the noise after processing,
-            % outside below (Blaine 2026-11-30). The cut, not the 3-D pattern: the linear array
-            % has no elevation focus, so its 3-D pattern is a tall fan that hid the scene.
+            % Two-way antenna pattern on the scenario as a dB polar plot centred on the ownship
+            % (Blaine 2026-11-30): the azimuth cut through the beam (body level plane, el = 0) with
+            %   radius(az) = R_t (1 + M(az) / 20 dB),  M(az) = post-beamformed single-CPI SNR (dB)
+            % a target of the selected target's RCS would have at the selected target's range R_t
+            % in direction az (core.doppler.cpiSnr). So the mainlobe tip sits on the target when it
+            % just reaches the noise (0 dB), each 20 dB of margin adds one R_t, -20 dB is the
+            % centre. Attached to the ownship at t0: array boresight = heading (nose), mainlobe
+            % steered to the beam azimuth. The cut, not the 3-D pattern: the linear array has no
+            % elevation focus, so its 3-D pattern is a tall fan that hid the scene.
             % pb = the cut's x / y box (m).
             H = app.H;  pb = [];
             if ~strcmp(app.P.patOverlay, 'on')
@@ -457,22 +461,26 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             [bx, by] = core.scene.bodyAxes(h, pt);
             az = unique([-180:0.25:180, cfg.ant.beamAz_deg]).';          % fine enough for the mainlobe
             K = numel(app.P.targets);
-            if app.Sel >= 1 && app.Sel <= K, rcs = app.P.targets(app.Sel).rcs_dbsm; else, rcs = core.scene.makeTarget().rcs_dbsm; end
-            R0 = core.doppler.zeroDbRange(cfg, az, 0 * az, rcs);
-            P = po + R0 .* (sind(az) * bx + cosd(az) * by);               % right, nose
+            if app.Sel >= 1 && app.Sel <= K
+                rcs = app.P.targets(app.Sel).rcs_dbsm;  kin = c.sc.tgt(app.Sel).kin;
+                Rt = kin.R_m(1);  nm = sprintf('Target %d', app.Sel);
+            else
+                t = core.scene.makeTarget();  rcs = t.rcs_dbsm;  Rt = t.range_m;  kin = [];  nm = 'reference';
+            end
+            D = DopplerFilterExplorer.patDb;
+            M = core.doppler.cpiSnr(cfg, Rt + 0 * az, az, 0 * az, rcs);
+            r = Rt * max(0, 1 + M / D);
+            P = po + r .* (sind(az) * bx + cosd(az) * by);               % right, nose
             set(H.pat, 'XData', P(:,1)/du, 'YData', P(:,2)/du, 'ZData', P(:,3)/du, 'Visible', 'on', ...
                 'FaceAlpha', app.P.patAlpha, 'EdgeAlpha', min(1, 3 * app.P.patAlpha));
             pb = [min(P(:,1)) max(P(:,1)); min(P(:,2)) max(P(:,2))];
-            Rb = R0(az == cfg.ant.beamAz_deg);
-            txt = sprintf('0 dB SNR on the beam: %.0f %s (%.1f dBsm)', Rb/du, U, rcs);
-            if app.Sel >= 1 && app.Sel <= K
-                kin = c.sc.tgt(app.Sel).kin;
-                Gt = core.scene.arrayGains(cfg, kin.az_deg(1), kin.el_deg(1));
-                snr = core.scene.rangeEquation(cfg, kin.R_m(1), Gt, Gt, rcs) + 10*log10(cfg.wave.pcGain * cfg.sp.dfGain);
-                txt = sprintf('%s\nTarget %d at %.0f %s: %+.1f dB', txt, app.Sel, kin.R_m(1)/du, U, snr);
-            end
-            set(H.patTxt, 'Text', txt, 'Tooltip', ['Post-beamformed single-CPI SNR (all channels, pulse ' ...
-                'compression and Doppler gains, mean RCS) of the selected target at t0']);
+            Mb = M(az == cfg.ant.beamAz_deg);
+            if ~isempty(kin), Mt = core.doppler.cpiSnr(cfg, Rt, kin.az_deg(1), kin.el_deg(1), rcs); else, Mt = Mb; end
+            txt = sprintf('%s at %.0f %s: SNR %+.1f dB (%.1f dBsm)\ntip at %.2f x range (+%d dB = +1 x)', ...
+                nm, Rt/du, U, Mt, rcs, max(0, 1 + Mb / D), D);
+            set(H.patTxt, 'Text', txt, 'Tooltip', ['dB polar plot: post-beamformed single-CPI SNR (all channels, ' ...
+                'pulse compression and Doppler gains, mean RCS) at the selected target''s range in each direction; ' ...
+                'the target sits on the tip when its SNR is 0 dB']);
             app.Nat.patKey = app.Sel;
         end
 
@@ -585,9 +593,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 if sp.dfOn, xm = m.Rdot_mps; else, xm = (w.N-1)/2; end
                 if lin, pk = 10^(m.peak_db/10); else, pk = m.peak_db; end
                 zk = is3 * (max(pk, lo) + 0.03 * (hi - lo));
-                wd = 2 + (k == app.Sel);
+                wd = 2 + (k == app.Sel);                              % white halo as before
                 set(H.truHalo(k), 'XData', xt, 'YData', yt/du, 'ZData', zk, 'LineWidth', wd + 2);
-                set(H.truMk(k), 'XData', xt, 'YData', yt/du, 'ZData', zk, 'LineWidth', wd);
+                set(H.truMk(k), 'XData', xt, 'YData', yt/du, 'ZData', zk, 'LineWidth', wd - 0.5);   % thinner, smaller
                 set(H.measMk(k), 'XData', xm, 'YData', m.R_m/du, 'ZData', zk);
                 set(H.tgtTxt(k), 'Position', [xt, yt/du, zk], 'Color', DopplerFilterExplorer.colTgt(k, :));
             end
@@ -1118,7 +1126,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             for k = 1:DopplerFilterExplorer.maxT                % truth: target-coloured square on a white halo
                 col = DopplerFilterExplorer.colTgt(k, :);
                 H.truHalo(k) = plot3(ax, NaN, NaN, NaN, 's', 'MarkerSize', 14, 'Color', 'w', 'LineWidth', 4);
-                H.truMk(k)   = plot3(ax, NaN, NaN, NaN, 's', 'MarkerSize', 14, 'Color', col, 'LineWidth', 2);
+                H.truMk(k)   = plot3(ax, NaN, NaN, NaN, 's', 'MarkerSize', 11.5, 'Color', col, 'LineWidth', 1.5);
                 H.measMk(k)  = plot3(ax, NaN, NaN, NaN, 'o', 'MarkerSize', 7, 'Color', [0.9 0 0], 'MarkerFaceColor', [0.9 0 0]);
                 H.tgtTxt(k)  = text(ax, NaN, NaN, sprintf('    %d', k), 'Color', col, 'FontSize', 11, 'FontWeight', 'bold');
             end
@@ -1223,6 +1231,10 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             sub = app.addSubSection(app.L.kin, sprintf('Target %d', k), true, k, col);
             g = sub.grid;
             tg = @(o) setf(o, 'target', k);
+            gr = app.addRowGrid(g, {'1x', '1x'});                  % Align (left) | Remove (right)
+            uibutton(gr, 'Text', 'Align velocity to heading', 'ButtonPushedFcn', @(~, ~) app.alignVelocity(k), ...
+                'Tooltip', 'Turn the velocity onto the heading, same speed (no crab)');
+            uibutton(gr, 'Text', sprintf('Remove target %d', k), 'ButtonPushedFcn', @(~, ~) app.removeTarget(k));
             km = struct('scale', 1e3, 'fmt', '%.1f', 'dist', true);
             pos = @(lo, hi, d) struct('min', lo, 'max', hi, 'step', 100, 'desc', d);
             app.addSlider(g, 'range_m', 'Range from the ownship (%s)', tg(setf(km, 'lim', [0.1 400], 'box', [0.1 1000])));
@@ -1242,17 +1254,11 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(g, 'hdgE', 'Heading East (nose direction; normalized)', tg(struct('fmt', '%.2f')));
             app.addSlider(g, 'hdgN', 'Heading North', tg(struct('fmt', '%.2f')));
             app.addSlider(g, 'hdgU', 'Heading Up', tg(struct('fmt', '%.2f')));
-            gr = app.addRowGrid(g, {'1x'});
-            uibutton(gr, 'Text', 'Align velocity to heading', 'ButtonPushedFcn', @(~, ~) app.alignVelocity(k), ...
-                'Tooltip', 'Turn the velocity onto the heading, same speed (no crab)');
             app.addSlider(g, 'aE_mps2', 'Acceleration East (m/s²)', tg(acc));
             app.addSlider(g, 'aN_mps2', 'Acceleration North (m/s²)', tg(acc));
             app.addSlider(g, 'aU_mps2', 'Acceleration Up (m/s²)', tg(acc));
             app.addSlider(g, 'rcs_dbsm', 'RCS (dBsm)', tg(struct('fmt', '%.1f', 'lim', [-20 50])));
             app.RoTgt{k} = app.addReadout(g, 7);
-            gr = app.addRowGrid(g, {'1x', 130});
-            uilabel(gr, 'Text', '');
-            uibutton(gr, 'Text', sprintf('Remove target %d', k), 'ButtonPushedFcn', @(~, ~) app.removeTarget(k));
             app.TgtSub(k) = sub;
         end
 

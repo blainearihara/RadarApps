@@ -28,7 +28,7 @@ C = {
 % ---- pulse compression
 'pcOn'         ''      true         []     []     []    {}  'sigproc'  'spec' 'Apply pulse compression (matched filter along fast time)'
 'pcTaper'      ''      'chebyshev'  []     []     []    wins 'sigproc' 'GetParams sigproc.pc_taper' 'Pulse-compression amplitude taper'
-'pcTaperPlacement' ''  'rx'         []     []     []    {'rx','tx'} 'sigproc' 'Blaine 2026-11-19 (MFE)' 'rx: taper the filter only (mismatched); tx: taper the transmitted pulse'
+'pcTaperPlacement' ''  'tx'         []     []     []    {'rx','tx'} 'sigproc' 'Blaine 2026-11-30: tx, as ref/PulseCompression + WaveformGenerator (was rx, from MFE 2026-11-19)' 'rx: taper the filter only (mismatched); tx: taper the transmitted pulse'
 % ---- antenna: uniform linear array along the body right axis, broadside = nose
 'numElem'      ''      60           2      256    1     {}  'antenna'  'GetParams antenna.num_tx_elements' 'Array elements (transmit uses all of them)'
 'subarrayRatio' ''     4            1      10     1     {}  'antenna'  'Blaine 2026-11-29: 4:1 (GetParams elem_per_subarray = 2)' 'Subarray ratio r:1: consecutive groups of r elements form the receive channels (a partial last group is a channel too). Smaller r = more channels = slower updates.'

@@ -34,6 +34,7 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
         Held = struct()   % held (grow-only) axis limits, by plot key
         DistU = 1000      % metres per displayed distance unit (1000 km, 1852 nmi)
         DistName = 'km'
+        Dragging = ''     % key of the slider being dragged: the UI owns its thumb until release
     end
 
     methods
@@ -298,7 +299,7 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
             if dragging && abs(v * s.scale - app.currentValue(key)) <= 1e-12 * max(1, abs(v * s.scale))
                 return
             end
-            if ~dragging, s.sl.Value = v; end
+            if ~dragging, s.sl.Value = v; app.Dragging = ''; else, app.Dragging = key; end
             s.ed.Value = v;
             app.forget(key);
             app.onControl(key, v * s.scale, dragging);
@@ -339,7 +340,13 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
                     case 'slider'
                         d = v / s.scale;
                         ui.SignalChainAppBase.sset(s.ed, 'Value', min(max(d, s.box(1)), s.box(2)));
-                        ui.SignalChainAppBase.sset(s.sl, 'Value', min(max(d, s.lim(1)), s.lim(2)));
+                        % Leave the thumb alone while it is dragged, and when it is already there
+                        % up to rounding (km <-> nmi conversions differ in the last bits): setting
+                        % Value during a drag stops the drag (Blaine 2026-11-30, nmi range slider).
+                        d = min(max(d, s.lim(1)), s.lim(2));
+                        if ~strcmp(keys{i}, app.Dragging) && abs(s.sl.Value - d) > 1e-9 * max(1, abs(d))
+                            s.sl.Value = d;
+                        end
                     otherwise
                         ui.SignalChainAppBase.sset(s.sl, 'Value', v);
                 end

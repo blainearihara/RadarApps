@@ -29,8 +29,12 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             m = r.meas;
             fprintf('\na01 default: peak %.2f dB (expected %.2f), errors %.3f range bins, %.3f Doppler bins\n', ...
                 m.peak_db, m.expected_db, m.errR_bins, m.errD_bins);
-            tc.verifyLessThan(abs(m.errR_bins), 1);                     % noisy, max over channels
-            tc.verifyLessThan(abs(m.errD_bins), 1);
+            tc.verifyLessThan(abs(m.errR_bins), 2);                     % noisy, max over channels (~9 dB per channel)
+            tc.verifyLessThan(abs(m.errD_bins), 2);
+            tc.App.setParam('noiseOn', false);                           % noise-free: on the bin
+            m = tc.App.result().meas;
+            tc.verifyLessThan(abs([m.errR_bins, m.errD_bins]), 0.05);
+            tc.App.setParam('noiseOn', true);
         end
 
         function a02_stageSwitchesAndChannelView(tc)
@@ -300,11 +304,17 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             c = a.result().cfg;
             tc.verifyEqual(H.pat.Visible, matlab.lang.OnOffSwitchState.on);
             tc.verifyLessThanOrEqual(H.pat.FaceAlpha, 0.1);
-            R0 = core.doppler.zeroDbRange(c, 20, 0, a.P.targets(1).rcs_dbsm);
+            Rt = a.result().sc.tgt(1).kin.R_m(1);
+            Mb = core.doppler.cpiSnr(c, Rt, 20, 0, a.P.targets(1).rcs_dbsm);   % margin on the beam (dB)
+            R0 = Rt * (1 + Mb / 20);                                     % dB polar plot: tip
             po = core.scene.propagate(c.own, c.sim.t0_s);
             d = sqrt((H.pat.XData*1e3 - po(1)).^2 + (H.pat.YData*1e3 - po(2)).^2 + (H.pat.ZData*1e3 - po(3)).^2);
             tc.verifyEqual(max(d(:)), R0, 'RelTol', 1e-6);                % the mainlobe tip
-            tc.verifyGreaterThanOrEqual(diff(H.scene.XLim), 2 * 0.3 * R0 / 1e3);   % the scene box holds the tip
+            tc.verifyGreaterThanOrEqual(diff(H.scene.XLim), 0.6 * R0 / 1e3);   % the scene box holds the tip
+            a.setTarget(1, 'rcs_dbsm', a.P.targets(1).rcs_dbsm - Mb);   % exactly 0 dB margin: tip on the target
+            d = sqrt((H.pat.XData*1e3 - po(1)).^2 + (H.pat.YData*1e3 - po(2)).^2 + (H.pat.ZData*1e3 - po(3)).^2);
+            tc.verifyEqual(max(d(:)), Rt, 'RelTol', 1e-6);
+            a.setTarget(1, 'rcs_dbsm', 22);
             a.setParam('patAlpha', 0.2);
             tc.verifyEqual(H.pat.FaceAlpha, 0.2);
             tc.verifyEqual(a.C.patAlpha.Value, 0.2);
@@ -313,9 +323,30 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.setParam('patAlpha', 0.06);
             a.setParam('patOverlay', 'off');
             tc.verifyEqual(H.pat.Visible, matlab.lang.OnOffSwitchState.off);
-            fprintf('a12 crab 10 deg drawn; 0 dB range on the beam %.1f km (target at %.1f km); scene box %.0f km wide\n', ...
-                R0/1e3, a.result().sc.tgt(1).kin.R_m(1)/1e3, diff(H.scene.XLim));
+            fprintf('a12 crab 10 deg drawn; beam margin %+.1f dB -> tip %.1f km (target at %.1f km, %.2f R_t)\n', ...
+                Mb, R0/1e3, Rt/1e3, R0/Rt);
             a.setParam('patOverlay', 'on');
+        end
+
+        function a13_nmiDragAndTargetButtons(tc)
+            a = tc.App;
+            a.setParam('distUnit', 'nmi');
+            s = a.Spec.t1_range_m;
+            s.sl.Value = 65;                                             % the thumb, as the UI holds it
+            s.sl.ValueChangingFcn(s.sl, struct('Value', 70));            % drag event
+            tc.verifyEqual(a.P.targets(1).range_m / 1852, 70, 'AbsTol', 0.06);
+            tc.verifyEqual(s.sl.Value, 65);                              % not moved by the app mid-drag
+            s.sl.Value = 70;  s.sl.ValueChangedFcn(s.sl, []);            % release
+            tc.verifyEqual(s.sl.Value, 70, 'AbsTol', 0.06);
+            tc.verifyEqual(s.ed.Value, a.P.targets(1).range_m / 1852, 'AbsTol', 1e-9);
+            a.setParam('distUnit', 'km');
+            % Align (left) and Remove (right) at the top of the target panel, above the range slider
+            g = a.TgtSub(1).grid;
+            b = findobj(g, 'Type', 'uibutton');
+            al = b(strcmp({b.Text}, 'Align velocity to heading'));  rm = b(strcmp({b.Text}, 'Remove target 1'));
+            tc.verifyEqual(al.Parent, rm.Parent);
+            tc.verifyEqual([al.Layout.Column, rm.Layout.Column], [1 2]);
+            tc.verifyLessThan(al.Parent.Layout.Row, a.Spec.t1_range_m.lbl.Layout.Row);
         end
     end
 end

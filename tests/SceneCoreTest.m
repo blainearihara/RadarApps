@@ -150,7 +150,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             tc.verifyEqual(nnz(X(1:cfg.wave.N_T, :, :)), 0);
             % Target at 10 km, inside c T/2 = 27.4 km: the echo starts at sample d = 2R/c fs and
             % the first N_T - d of its N_T samples fall in the blank
-            p = SceneCoreTest.radial(10e3, 0, 0, 'modulation', 'Rect');
+            p = SceneCoreTest.radial(10e3, 0, 0, 'modulation', 'Rect', 'pcTaperPlacement', 'rx');   % unit-amplitude pulse
             cfg = core.doppler.config(p);  sc = core.scene.trajectory(cfg);
             [X0, gen] = core.scene.dataCube(cfg, sc);
             p.eclipseOn = true;  cfg = core.doppler.config(p);
@@ -186,7 +186,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
         function t12_fractionalDelayMatchesTheAnalyticPulse(tc)
             % Frequency-domain delay of an LFM by d = 1000.37 samples vs the LFM evaluated at
             % (m - d) dt (interior of the pulse; osf = 8 keeps the pulse band-limited)
-            p = SceneCoreTest.radial(1000, 0, 0, 'modulation', 'LFM', 'osf', 8, 'cpi_s', 0.01);
+            p = SceneCoreTest.radial(1000, 0, 0, 'modulation', 'LFM', 'osf', 8, 'cpi_s', 0.01, 'pcTaperPlacement', 'rx');
             [~, g] = core.doppler.validateParams(p);
             d = 1000.37;
             p.targets.range_m = 299792458 * d * g.dt_s / 2;

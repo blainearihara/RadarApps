@@ -181,7 +181,8 @@ classdef DopplerCoreTest < matlab.unittest.TestCase
             tc.verifyEqual(Z(i, :), V(5, u.ord(u.ci)), 'AbsTol', 0);
             t = r.truth;  m = r.meas;
             [~, it] = min(abs(y - t.R_c_m));  [~, jt] = min(abs(x - t.Rdot_c_mps));
-            tc.verifyEqual(Z(it, jt), V(m.peakRow, m.peakCol), 'AbsTol', 1e-9);   % true cell = folded peak
+            nb = Z(max(it-1, 1):min(it+1, end), max(jt-1, 1):min(jt+1, end));
+            tc.verifyEqual(max(nb(:)), V(m.peakRow, m.peakCol), 'AbsTol', 1e-9);   % folded peak at the true cell (+/- 1 bin, noise)
             nR = ceil(c.p.rMax_m / w.Runamb_m);  nD = numel(u.bD_mps) + 1;
             tc.verifyEqual(u.nAmbR, nR);
             tc.verifyEqual(u.nAmbD, nD);
@@ -192,7 +193,7 @@ classdef DopplerCoreTest < matlab.unittest.TestCase
             fprintf(['d10 R_unamb %.1f km, Rdot interval %.2f m/s: %d x %d intervals for %.0f-%.0f km, %+.0f..%+.0f m/s; ' ...
                 'map %dx%d -> %dx%d pooled; true cell (%.1f km, %+.1f m/s) = folded peak %.2f dB\n'], ...
                 w.Runamb_m/1e3, c.sp.rdotAmb_mps, u.nAmbR, u.nAmbD, c.p.rMin_m/1e3, c.p.rMax_m/1e3, ...
-                c.p.rdotMin_mps, c.p.rdotMax_mps, size(Z), size(Zp), t.R_c_m/1e3, t.Rdot_c_mps, Z(it, jt));
+                c.p.rdotMin_mps, c.p.rdotMax_mps, size(Z), size(Zp), t.R_c_m/1e3, t.Rdot_c_mps, max(nb(:)));
         end
 
         function d11_zeroDbRange(tc)
@@ -216,6 +217,36 @@ classdef DopplerCoreTest < matlab.unittest.TestCase
             tc.verifyEqual(core.doppler.zeroDbRange(cfg0, 20, 0, rcs + 40), R00 * 10, 'RelTol', 1e-9);  % +40 dB RCS: x10 range
             fprintf('d11 0 dB range on the beam %.1f km (no atmosphere %.1f km); default target at 111.1 km: %.2f dB; at az 40 / -60: %.1f / %.1f km\n', ...
                 R0/1e3, R00/1e3, st, Rs(2)/1e3, Rs(3)/1e3);
+        end
+
+        function d12_pulseCompressionMatchesRef(tc)
+            % Pulse compression as ref/PulseCompression + ref/WaveformGenerator do it (taper on the
+            % transmitted pulse, filter = time-reversed conjugate of that pulse, FFT size
+            % 2^nextpow2(N_PRI), keep the first N_PRI outputs), written out here because
+            % PulseCompression.m is local only. The app's default (tx placement) must give the same
+            % output up to the filter delay N_T - 1 and a constant; the receive-only taper ('rx')
+            % leaves the far range sidelobes ("humps") ~16 dB higher (Blaine 2026-11-30).
+            p = core.doppler.defaultParams();
+            tc.verifyEqual(p.pcTaperPlacement, 'tx');
+            cfg = core.doppler.config(p);  w = cfg.wave;  NT = w.N_T;  L = w.N_PRI;
+            d = 300;  x = zeros(L, 1);  x(d + (1:NT)) = w.wf.s_tx;           % one echo, no noise
+            y = abs(core.doppler.pulseCompress(x, w.wf.s_ref));
+            p0 = p;  p0.pcTaper = 'none';  c0 = core.doppler.config(p0);
+            wfw = c0.wave.wf.s_tx .* core.makeWindow(p.pcTaper, NT);           % ref: window on the pulse
+            wfw = wfw / sqrt(sum(abs(wfw).^2));                                % ref: unit energy
+            nfft = 2^nextpow2(L);
+            yr = ifft(fft(x, nfft) .* (fft(flipud(conj(wfw)), nfft) ./ sqrt(NT)));
+            yr = abs(yr(1:L));                                                 % ref: first N_PRI samples
+            m = (1:L - NT).';                                                  % no wrap in either
+            yr = yr(m + NT - 1);  ys = y(m);
+            tc.verifyEqual(ys / max(ys), yr / max(yr), 'AbsTol', 1e-12);
+            [~, k] = max(ys);  tc.verifyEqual(k - 1, d);                       % peak at the echo start
+            far = @(v) max(20*log10(v(abs((1:numel(v)).' - (d+1)) > 0.3*NT & abs((1:numel(v)).' - (d+1)) < 0.9*NT) / max(v)));
+            p.pcTaperPlacement = 'rx';  c2 = core.doppler.config(p);  x2 = zeros(L, 1);  x2(d + (1:NT)) = c2.wave.wf.s_tx;
+            y2 = abs(core.doppler.pulseCompress(x2, c2.wave.wf.s_ref));
+            fprintf('d12 tx (ref) vs app: max diff %.1e; far sidelobes (0.3-0.9 T): tx %.1f dB, rx %.1f dB; PC gain tx %.2f dB, rx %.2f dB\n', ...
+                max(abs(ys / max(ys) - yr / max(yr))), far(ys), far(y2), 10*log10(w.pcGain), 10*log10(c2.wave.pcGain));
+            tc.verifyLessThan(far(ys), far(y2) - 10);
         end
     end
 end

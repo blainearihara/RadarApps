@@ -143,3 +143,12 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Tests: SceneCoreTest t18, DopplerCoreTest d11, DopplerAppSmokeTest a12; scene/Doppler core and
   Doppler smoke pass; checkcode 0 on the changed files.
 
+## [2026-11-30] session | App 4 round 7: tx taper as ref, dB-polar pattern, nmi slider fix
+- Range-cut "humps" = far sidelobes of the receive-only taper; App 4 default now tx placement, the
+  ref PulseCompression/WaveformGenerator method (d12 matches it to 5.6e-16). Cost −4.60 dB vs −1.83.
+- Pattern overlay is a dB polar plot (radius = R_t (1 + margin/20 dB), Blaine's pick).
+- nmi range slider: thumb no longer set by the app mid-drag. Target buttons moved to the top;
+  truth squares thinner.
+- Tests: d12, a13 new; a01/a02/d10/t10/t12 adjusted for the tx default; scene/Doppler core and
+  Doppler smoke pass; checkcode 0.
+
