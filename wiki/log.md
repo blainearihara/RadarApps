@@ -129,3 +129,8 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Tests: Scene+Doppler core 27/27, Doppler smoke 11/11. MATLAB stopped answering after the
   runs, so checkcode for SceneCoreTest (1 message) was not inspected.
 
+## [2026-11-30] session | Full test suite after App 4 round 5
+- All 116 tests pass in batches (core 72, Doppler smoke 11, MFE smoke 13, APE smoke 9, FFT smoke 11).
+- Code Analyzer message in SceneCoreTest t15 (`find` → logical index) fixed; 0 left in the
+  changed App 4 files.
+

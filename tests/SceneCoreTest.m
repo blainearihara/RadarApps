@@ -254,7 +254,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
                 numel(cfg1.ant.failed), mat2str(cfg1.ant.failed.'), d, 20*log10(54/60));
             tc.verifyEqual(numel(cfg1.ant.failed), 6);
             tc.verifyEqual(d, 20*log10(54/60), 'AbsTol', 1e-9);
-            dead = find(cfg1.ant.Malive == 0);
+            dead = cfg1.ant.Malive == 0;
             tc.verifyEqual(nnz(X1(:, :, dead)), 0);            % a channel with no working element is silent
         end
 

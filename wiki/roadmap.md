@@ -15,8 +15,9 @@ tags: [roadmap, status]
 | [[fft-explorer]] | done | done | done | done | done | done | done |
 | [[doppler-filter-app]] | done | M2 done | core + smoke | — | — | — | active |
 
-Full test suite: 109/109 pass, 108 s (2026-11-29, after the App 4 layout revisions). After round 3
-(2026-11-29) run in batches: scene/doppler core 32/32, other core 39/39, Doppler smoke 9/9 (new a09).
+Full test suite: 116/116 pass (2026-11-30, run in batches of about 3 min in all: core 72 in 10 s,
+Doppler smoke 11 in 81 s, MFE smoke 13 in 36 s, APE smoke 9 in 21 s, FFT smoke 11 in 32 s).
+A single `runTests` call through the MCP link has crashed MATLAB; run in batches.
 
 ## Next
 1. **Doppler Filter Explorer** (App 4): M1 core and M2 layout done 2026-11-28; three rounds of
