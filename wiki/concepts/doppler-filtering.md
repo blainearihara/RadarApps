@@ -33,6 +33,7 @@ time) at each range sample: Z(m, k) = Σ_n w_n Y(m, n) e^{−j2πkn/nfft}.
 | Noise-free peak vs on-bin expectation | 12.07 vs 12.15 dB | d05 |
 | Default noisy peak, max over 15 channels | 13.80 dB | a01 |
 | Unfolded 20–100 nmi, −1029…+343 m/s | 2 range × 6 range-rate intervals | d10 |
+| 0 dB beamformed CPI SNR range on the beam (22 dBsm) | 417.1 km (448.2 km without atmosphere); target at 111.1 km: +23.89 dB | d11 (2026-11-30) |
 
 ## Numbers (earlier defaults: 470 MHz, 20 channels, 30 dBsm, 18 m/s² E/N; MATLAB 2026-11-28)
 | Quantity | Value | Source |

@@ -134,3 +134,12 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Code Analyzer message in SceneCoreTest t15 (`find` → logical index) fixed; 0 left in the
   changed App 4 files.
 
+## [2026-11-30] session | App 4 round 6: headings and crab, 0 dB SNR pattern overlay
+- Heading E/N/U for ownship and targets, Align velocity to heading buttons, dashed heading arrows;
+  `core.scene.attitude(obj, vel)` keeps the t = 0 crab angle (Blaine's choice).
+- Scenario overlay: azimuth cut of the two-way pattern out to the 0 dB post-beamformed CPI SNR
+  range (`core.doppler.zeroDbRange`), selected target's RCS, On | Off and opacity above the plot.
+  3-D fan pattern tried first and dropped (it walled off the scene).
+- Tests: SceneCoreTest t18, DopplerCoreTest d11, DopplerAppSmokeTest a12; scene/Doppler core and
+  Doppler smoke pass; checkcode 0 on the changed files.
+

@@ -56,7 +56,9 @@ C = {
 'ownAE_mps2'   'm/s^2' 0            -100   100    0.5   {}  'ownship'  'narwal_acc Rxship.accEnu_mps2' 'Ownship acceleration East'
 'ownAN_mps2'   'm/s^2' 0            -100   100    0.5   {}  'ownship'  'narwal_acc Rxship.accEnu_mps2' 'Ownship acceleration North'
 'ownAU_mps2'   'm/s^2' 0            -100   100    0.5   {}  'ownship'  'narwal_acc Rxship.accEnu_mps2' 'Ownship acceleration Up'
-'ownHeading_deg' 'deg' -90          -180   180    1     {}  'ownship'  'narwal_acc Rxship.heading_deg' 'Nose heading used only while the ownship is stationary (otherwise the nose follows the velocity)'
+'ownHdgE'      ''      -1           -1     1      0.01  {}  'ownship'  'Blaine 2026-11-30 (= velocity direction)' 'Heading East: nose direction at t = 0 (normalized with N, U); the array boresight. Differs from the velocity = crabbing'
+'ownHdgN'      ''      0            -1     1      0.01  {}  'ownship'  'Blaine 2026-11-30 (= velocity direction)' 'Heading North (normalized with E, U)'
+'ownHdgU'      ''      0            -1     1      0.01  {}  'ownship'  'Blaine 2026-11-30 (= velocity direction)' 'Heading Up (normalized with E, N)'
 % ---- simulation
 't0_s'         's'     0            0      30     0.2   {}  'sim'      'Blaine 2026-11-28' 'Scene time: objects propagate from their t = 0 states; the CPI starts transmitting at t0'
 'noiseOn'      ''      true         []     []     []    {}  'sim'      'GetParams sim.generate_noise' 'Add receiver noise (unit power per complex sample)'

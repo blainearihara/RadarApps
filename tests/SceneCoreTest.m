@@ -15,7 +15,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             % Ownship stationary at the origin, nose North, beam at 0 deg; one target straight
             % ahead moving along the line of sight: R(t) = R0 + v t + a t^2/2 exactly.
             p = core.doppler.defaultParams();
-            p.ownVE_mps = 0;  p.ownHeading_deg = 0;  p.beamAz_deg = 0;
+            p.ownVE_mps = 0;  p.ownHdgE = 0;  p.ownHdgN = 1;  p.beamAz_deg = 0;
             p.noiseOn = false;  p.eclipseOn = false;
             p.targets = core.scene.makeTarget('range_m', R0, 'vE_mps', 0, 'vN_mps', v, ...
                 'aE_mps2', 0, 'aN_mps2', a);
@@ -282,6 +282,36 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             fprintf('t17 ENU %s -> R %.1f m, az offset %.3f, el %.3f -> ENU %s\n', mat2str(pos), r, az, el, ...
                 mat2str(cfg2.tgt(1).pos0, 9));
             tc.verifyEqual(cfg2.tgt(1).pos0, pos, 'AbsTol', 1e-6);
+        end
+
+        function t18_headingAndCrab(tc)
+            % Default: heading = velocity direction, the nose follows the velocity. Crabbing:
+            % ownship flying West with its nose 10 deg north of West; the beam (20 deg right of the
+            % nose) and the target placement follow the nose. The crab angle is kept as the track turns.
+            p = core.doppler.defaultParams();
+            cfg = core.doppler.config(p);
+            [h, pt] = core.scene.attitude(cfg.own, cfg.own.vel0);
+            tc.verifyEqual([h pt], [-90 0], 'AbsTol', 1e-12);
+            p.ownHdgE = -cosd(10);  p.ownHdgN = sind(10);                  % nose at heading -80 deg
+            cfg = core.doppler.config(p);
+            [h, pt] = core.scene.attitude(cfg.own, cfg.own.vel0);
+            tc.verifyEqual([h pt], [-80 0], 'AbsTol', 1e-9);
+            k = core.scene.losKinematics(cfg, cfg.tgt(1), 0);
+            tc.verifyEqual(k.az_deg, 20, 'AbsTol', 1e-9);                   % still on the beam centre
+            r = cfg.tgt(1).pos0 - cfg.own.pos0;
+            tc.verifyEqual(atan2d(r(1), r(2)), -80 + 20, 'AbsTol', 1e-9);   % compass bearing = nose + 20
+            % track turned 30 deg (velocity now heading -60): the nose keeps its +10 deg crab
+            v = 343 * [sind(-60), cosd(-60), 0];
+            h2 = core.scene.attitude(cfg.own, v);
+            tc.verifyEqual(h2, -50, 'AbsTol', 1e-9);
+            % at rest at t = 0: the nose stays on the heading
+            p.ownVE_mps = 0;  cfg = core.doppler.config(p);
+            tc.verifyEqual(core.scene.attitude(cfg.own, [100 0 0]), -80, 'AbsTol', 1e-9);
+            % a zero heading vector is refused
+            p.ownHdgE = 0;  p.ownHdgN = 0;
+            tc.verifyError(@() core.doppler.config(p), 'doppler:badParam');
+            fprintf('t18 nose -80 deg with track -90 (crab +10): target bearing %.1f deg, after a 30 deg turn nose %.1f deg\n', ...
+                atan2d(r(1), r(2)), h2);
         end
     end
 end

@@ -105,3 +105,25 @@ each round, what was built, and choices Claude made that he may revisit.
   subarray ratio 4:1; cosine element pattern; 200 W per element; element gain −4 dB; f_c 520 MHz;
   target 1: no acceleration, 22 dBsm.
 
+## Sixth round (Blaine, 2026-11-30)
+- **Heading E/N/U** for the ownship and every target (direction components, normalized; default =
+  the velocity direction), with an **Align velocity to heading** button per object (velocity turned
+  onto the heading, same speed: the heading has priority). Heading ≠ velocity = crabbing. Blaine
+  chose (question 2026-11-30): the t = 0 crab angle is kept as the track turns (`core.scene.attitude`).
+  The ownship heading is the array boresight, so the beam, the body az/el and the target placement
+  follow it. `ownHeading_deg` (only used at rest) was replaced by the heading vector.
+- Scenario: a **dashed arrow** per object for the heading (nose), the solid arrow stays the velocity.
+- **Antenna-pattern overlay** on the scenario, scaled so a direction's radius is the range where
+  the post-beamformed single-CPI SNR is 0 dB (`core.doppler.zeroDbRange`): mainlobe tip past a
+  target = target above the noise after processing. Blaine chose: the **selected target's RCS**
+  sets the scale; the controls sit in a **row above the Scenario plot** (On | Off, opacity slider,
+  read-out "0 dB SNR on the beam: 417 km (22 dBsm) / Target 1 at 111 km: +23.9 dB"). Default very
+  translucent (FaceAlpha 0.06, outline 3x that).
+- Claude's choices: the **azimuth cut** (level plane through the beam) is drawn, not the 3-D
+  pattern: the linear array has no elevation focus, so its 3-D pattern is a tall fan that showed up
+  as a wall over the whole scene (tried, 2026-11-30). The cut is sampled every 0.25° plus the beam
+  azimuth (mainlobe ≈ 1.8° wide). Gains: all channels beamformed (G_r = G_t), the configured
+  tapers' PC and Doppler gains whether or not the stages are on, mean RCS. The scene box grows to
+  hold the cut (≈ 830 km across by default, so the tracks look small; zoom is kept).
+- Discarded: the first bullet ("2D datacube still ...") was a leftover (Blaine).
+

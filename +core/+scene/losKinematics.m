@@ -5,7 +5,7 @@ function k = losKinematics(cfg, tgt, t)
 %     R     = |r|                                   range (m)
 %     Rdot  = r.v / R                               range rate (m/s; > 0 opening)
 %     Rddot = (|v|^2 + r.a - Rdot^2) / R            range acceleration (m/s^2)
-%     body  = r in ownship body axes [right nose up] (nose along the ownship velocity)
+%     body  = r in ownship body axes [right nose up] (nose along the heading, core.scene.attitude)
 %     az    = atan2(right, nose),  el = asin(up/R)  from the nose (deg; az > 0 = right)
 %     u     = right/R = sin(az) cos(el)             direction cosine along the array axis
 %     fd    = -2 Rdot / lambda                      Doppler (Hz; > 0 closing)
@@ -16,7 +16,7 @@ t = t(:);
 r = pt - po;  v = vt - vo;  a = tgt.acc0 - cfg.own.acc0;
 R    = vecnorm(r, 2, 2);
 Rdot = sum(r .* v, 2) ./ R;
-[h, p] = core.scene.attitude(vo, cfg.own.heading0_deg);
+[h, p] = core.scene.attitude(cfg.own, vo);
 [ax, ay, az] = core.scene.bodyAxes(h, p);
 b = [sum(r .* ax, 2), sum(r .* ay, 2), sum(r .* az, 2)];
 k.t_s       = t;

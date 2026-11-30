@@ -6,7 +6,7 @@ function [range_m, azOffset_deg, el_deg] = relativeRae(cfg, pos0)
 %     range = |r|,  az = atan2(r.right, r.nose),  el = asin(r.up / range),  azOffset = az - beamAz
 %   core.scene.config places a target with exactly these three numbers, so the two round-trip.
 o = cfg.own;
-[h, p] = core.scene.attitude(o.vel0, o.heading0_deg);
+[h, p] = core.scene.attitude(o, o.vel0);
 [ax, ay, az] = core.scene.bodyAxes(h, p);
 r = pos0(:).' - o.pos0;
 range_m = norm(r);

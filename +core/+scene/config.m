@@ -5,7 +5,7 @@ function cfg = config(p, g)
 %     cfg.wave  carrier, PRF/PRI, CPI, sampling grid, pulse (core.makeWaveform), range axis
 %     cfg.ant   ULA along the body right axis: subarrays (ratio r:1, partial last one), failed
 %               elements, element pattern, powers, gains, losses, beam
-%     cfg.own   ownship state at t = 0: pos0, vel0, acc0 (1x3 ENU), heading0_deg (if stationary)
+%     cfg.own   ownship state at t = 0: pos0, vel0, acc0, hdg0 (unit heading = the nose; 1x3 ENU)
 %     cfg.tgt   target states at t = 0 (placed by range/angle), rcs
 %     cfg.sim   scene time t0, noise, seeds (noise, RCS), Swerling model, eclipsing, fast-time Doppler
 c = 299792458;
@@ -69,12 +69,12 @@ cfg.ant = a;
 o.pos0 = [p.ownE_m, p.ownN_m, p.ownU_m];
 o.vel0 = [p.ownVE_mps, p.ownVN_mps, p.ownVU_mps];
 o.acc0 = [p.ownAE_mps2, p.ownAN_mps2, p.ownAU_mps2];
-o.heading0_deg = p.ownHeading_deg;
+o.hdg0 = unitHeading([p.ownHdgE, p.ownHdgN, p.ownHdgU]);   % nose at t = 0 (Blaine 2026-11-30)
 cfg.own = o;
-[h0, p0] = core.scene.attitude(o.vel0, o.heading0_deg);
+[h0, p0] = core.scene.attitude(o, o.vel0);
 [ax, ay, az] = core.scene.bodyAxes(h0, p0);
 K = numel(p.targets);
-cfg.tgt = repmat(struct('pos0', [], 'vel0', [], 'acc0', [], 'rcs_dbsm', [], 'range0_m', [], ...
+cfg.tgt = repmat(struct('pos0', [], 'vel0', [], 'acc0', [], 'hdg0', [], 'rcs_dbsm', [], 'range0_m', [], ...
     'az0_deg', [], 'el0_deg', [], 'azOffset_deg', []), K, 1);
 for k = 1:K
     t = p.targets(k);
@@ -83,6 +83,7 @@ for k = 1:K
     cfg.tgt(k).pos0 = o.pos0 + t.range_m * (b(1)*ax + b(2)*ay + b(3)*az);
     cfg.tgt(k).vel0 = [t.vE_mps, t.vN_mps, t.vU_mps];
     cfg.tgt(k).acc0 = [t.aE_mps2, t.aN_mps2, t.aU_mps2];
+    cfg.tgt(k).hdg0 = unitHeading([t.hdgE, t.hdgN, t.hdgU]);
     cfg.tgt(k).rcs_dbsm = t.rcs_dbsm;
     cfg.tgt(k).range0_m = t.range_m;
     cfg.tgt(k).az0_deg  = azk;
@@ -93,4 +94,9 @@ end
 % ---- simulation ---------------------------------------------------------------------------
 cfg.sim = struct('t0_s', p.t0_s, 'noiseOn', p.noiseOn, 'seed', p.seed, 'rcsSeed', p.rcsSeed, 'swerling', p.swerling, ...
     'eclipseOn', p.eclipseOn, 'fastTimeDop', p.fastTimeDop);
+end
+
+function h = unitHeading(v)
+% Heading components (any length) -> unit vector; a zero vector is refused in validateParams.
+h = v / max(norm(v), eps);
 end

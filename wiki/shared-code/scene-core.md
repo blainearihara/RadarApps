@@ -24,7 +24,8 @@ Shared by the signal-chain apps (App 4 on; beamforming next). Why it exists:
   (Doppler FFT size and axis, taper, gains, resolutions) and keeps `cfg.p`.
 
 ## Motion and geometry
-- `propagate` (p0 + v t + a t²/2), `attitude` (nose along velocity), `bodyAxes` (right, nose, up;
+- `propagate` (p0 + v t + a t²/2), `attitude(obj, vel)` (nose = heading `hdg0` at t = 0; the crab angle to
+  the track is kept as the velocity turns; Blaine 2026-11-30), `bodyAxes` (right, nose, up;
   frame of `ref/ClassDefs/Platform`), `losKinematics` (R, Ṙ, R̈, az, el, u = sin az cos el, f_d).
 - `trajectory(cfg)`: pulse times t0 + n·PRI, CPI centre, ownship track, per-target `kin` and `kinC`
   ([[scene-two-level-time]]).
@@ -37,6 +38,8 @@ Shared by the signal-chain apps (App 4 on; beamforming next). Why it exists:
 - Subarrays (2026-11-29): ratio r = `subarrayRatio` consecutive elements per channel,
   N_c = ceil(N/r), a partial last group is a channel (`chan`, `Mfull`, `Malive`, `chanMat`).
   Failed elements: round(failPct·N/100) drawn with threefry seed `failSeed` (`failed`, `alive`).
+- `core.doppler.zeroDbRange(cfg, az, el, rcs)`: range of 0 dB post-beamformed single-CPI SNR per
+  direction (bisection on log R, atmospheric loss included); scales the scenario pattern overlay.
 - `relativeRae(cfg, pos0)`: ENU at t = 0 → range, azimuth offset from the beam, elevation (the
   inverse of the target placement; round trip exact, t17).
 - `rangeEquation`: SNR per channel per pulse (linear form of `ref/RadarRangeEquation.m`).

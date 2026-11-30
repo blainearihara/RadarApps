@@ -275,5 +275,47 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.setParam('noiseOn', true);
             tc.verifyEqual(C.noiseGroup.SelectedObject.Text, 'Noise');
         end
+
+        function a12_headingAndPatternOverlay(tc)
+            a = tc.App;  H = a.H;
+            % heading controls (ownship and each target), default = velocity direction
+            tc.verifyTrue(all(isfield(a.Spec, {'ownHdgE', 'ownHdgN', 'ownHdgU', 't1_hdgE', 't1_hdgN', 't1_hdgU'})));
+            c = a.result().cfg;
+            tc.verifyEqual(c.own.hdg0, c.own.vel0 / norm(c.own.vel0), 'AbsTol', 1e-12);
+            tc.verifyEqual(c.tgt(1).hdg0, c.tgt(1).vel0 / norm(c.tgt(1).vel0), 'AbsTol', 1e-12);
+            % crab the ownship 10 deg: the dashed (heading) arrow turns, the solid (velocity) does not
+            a.setParams(struct('ownHdgE', -cosd(10), 'ownHdgN', sind(10)));
+            hv = [H.hdg(1).UData, H.hdg(1).VData];  vv = [H.vel(1).UData, H.vel(1).VData];
+            tc.verifyEqual(atan2d(hv(1), hv(2)), -80, 'AbsTol', 1e-9);
+            tc.verifyEqual(atan2d(vv(1), vv(2)), -90, 'AbsTol', 1e-9);
+            tc.verifyEqual(H.hdg(1).LineStyle, '--');
+            a.alignVelocity(0);                                           % heading has priority
+            c = a.result().cfg;
+            tc.verifyEqual(c.own.vel0 / norm(c.own.vel0), c.own.hdg0, 'AbsTol', 1e-12);
+            tc.verifyEqual(norm(c.own.vel0), 343, 'AbsTol', 1e-9);        % speed kept
+            a.setTarget(1, 'hdgN', 0);  a.alignVelocity(1);
+            tc.verifyEqual(a.P.targets(1).vN_mps, 0, 'AbsTol', 1e-9);
+            % pattern overlay: on by default, very translucent; tip on the beam = 0 dB range
+            a.setParam('targets', core.scene.makeTarget());  a.setParams(struct('ownHdgE', -1, 'ownHdgN', 0, 'ownVE_mps', -343, 'ownVN_mps', 0));
+            c = a.result().cfg;
+            tc.verifyEqual(H.pat.Visible, matlab.lang.OnOffSwitchState.on);
+            tc.verifyLessThanOrEqual(H.pat.FaceAlpha, 0.1);
+            R0 = core.doppler.zeroDbRange(c, 20, 0, a.P.targets(1).rcs_dbsm);
+            po = core.scene.propagate(c.own, c.sim.t0_s);
+            d = sqrt((H.pat.XData*1e3 - po(1)).^2 + (H.pat.YData*1e3 - po(2)).^2 + (H.pat.ZData*1e3 - po(3)).^2);
+            tc.verifyEqual(max(d(:)), R0, 'RelTol', 1e-6);                % the mainlobe tip
+            tc.verifyGreaterThanOrEqual(diff(H.scene.XLim), 2 * 0.3 * R0 / 1e3);   % the scene box holds the tip
+            a.setParam('patAlpha', 0.2);
+            tc.verifyEqual(H.pat.FaceAlpha, 0.2);
+            tc.verifyEqual(a.C.patAlpha.Value, 0.2);
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.snapshot(fullfile(root, 'out', 'doppler_pattern_overlay.png'));
+            a.setParam('patAlpha', 0.06);
+            a.setParam('patOverlay', 'off');
+            tc.verifyEqual(H.pat.Visible, matlab.lang.OnOffSwitchState.off);
+            fprintf('a12 crab 10 deg drawn; 0 dB range on the beam %.1f km (target at %.1f km); scene box %.0f km wide\n', ...
+                R0/1e3, a.result().sc.tgt(1).kin.R_m(1)/1e3, diff(H.scene.XLim));
+            a.setParam('patOverlay', 'on');
+        end
     end
 end

@@ -69,6 +69,8 @@ toggles, held scales, sub-panels, ENU, antenna features, km/nmi, unfolded map) i
   ±B/2, range and Doppler tapers with their losses. Antenna view: transmit pattern (3-D),
   element pattern (3-D, isotropic), azimuth cut (transmit, one channel, element, beam, targets).
   Views not shown are redrawn only when opened (stale flags).
+- Scenario row (round 6): Antenna pattern On | Off, opacity, 0 dB SNR read-out; dashed heading
+  arrows beside the solid velocity arrows ([[doppler-filter-revisions]]).
 - Map toggle **Folded | Unfolded** above the datacube (round 4): unfolded = the folded map tiled
   over the extents of interest (`core.doppler.unfoldAxes` / `unfoldMap`), truth at the true range
   and range rate, ambiguity edges dashed (2-D) and as faint grey planes (3-D, FaceAlpha 0.07).

@@ -194,5 +194,28 @@ classdef DopplerCoreTest < matlab.unittest.TestCase
                 w.Runamb_m/1e3, c.sp.rdotAmb_mps, u.nAmbR, u.nAmbD, c.p.rMin_m/1e3, c.p.rMax_m/1e3, ...
                 c.p.rdotMin_mps, c.p.rdotMax_mps, size(Z), size(Zp), t.R_c_m/1e3, t.Rdot_c_mps, Z(it, jt));
         end
+
+        function d11_zeroDbRange(tc)
+            % The overlay pattern's radius: post-beamformed single-CPI SNR = 0 dB. Check against the
+            % range equation directly, the R^4 law without atmospheric loss, and the sidelobes.
+            p = core.doppler.defaultParams();
+            cfg = core.doppler.config(p);
+            rcs = p.targets(1).rcs_dbsm;
+            R0 = core.doppler.zeroDbRange(cfg, 20, 0, rcs);
+            Gt = core.scene.arrayGains(cfg, 20, 0);
+            snr = core.scene.rangeEquation(cfg, R0, Gt, Gt, rcs) + 10*log10(cfg.wave.pcGain * cfg.sp.dfGain);
+            tc.verifyEqual(snr, 0, 'AbsTol', 1e-9);
+            % the default target (111.12 km, on the beam) is then above 0 dB by 40 log10(R0 / R) less the extra atmosphere
+            st = core.scene.rangeEquation(cfg, 111120, Gt, Gt, rcs) + 10*log10(cfg.wave.pcGain * cfg.sp.dfGain);
+            p.atmLoss_dbpkm = 0;  cfg0 = core.doppler.config(p);
+            R00 = core.doppler.zeroDbRange(cfg0, 20, 0, rcs);
+            s0 = core.scene.rangeEquation(cfg0, 111120, Gt, Gt, rcs) + 10*log10(cfg0.wave.pcGain * cfg0.sp.dfGain);
+            tc.verifyEqual(R00, 111120 * 10^(s0 / 40), 'RelTol', 1e-9);         % R^4 law
+            Rs = core.doppler.zeroDbRange(cfg, [20 40 -60], [0 0 0], rcs);
+            tc.verifyLessThan(Rs(2:3), Rs(1));                                   % off the beam: shorter
+            tc.verifyEqual(core.doppler.zeroDbRange(cfg0, 20, 0, rcs + 40), R00 * 10, 'RelTol', 1e-9);  % +40 dB RCS: x10 range
+            fprintf('d11 0 dB range on the beam %.1f km (no atmosphere %.1f km); default target at 111.1 km: %.2f dB; at az 40 / -60: %.1f / %.1f km\n', ...
+                R0/1e3, R00/1e3, st, Rs(2)/1e3, Rs(3)/1e3);
+        end
     end
 end
