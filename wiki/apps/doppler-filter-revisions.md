@@ -166,3 +166,19 @@ each round, what was built, and choices Claude made that he may revisit.
   now "from the antenna boresight" (= the ownship heading) and moves only the beam (t06 checks the
   targets stay put when the beam moves). Add target copies the selected target 5 km further out.
 
+## Ninth round (Blaine, 2026-12-01)
+- **Cuts: Folded | Unfolded** toggle in both cut tabs (one parameter `cutFold`). Folded: range
+  cut 0 … R_unamb, Doppler cut −PRF/2 … +PRF/2 as range rate (±λ·PRF/4). Unfolded: the response
+  repeated over every ambiguity interval of the extents of interest and trimmed to them; light
+  dashed lines at the interval edges, each interval labelled with its fold (k = range fold,
+  m = Doppler fold); truth at the true range / range rate. Meant to show the ambiguities change
+  with PRF: default extents need 2 range × 6 Doppler folds at 819.7 Hz, 3 × 4 at 2000 Hz (a14).
+  x limits are exactly the interval / extents; y only grows.
+- **Pulse view in two tabs:** "Single PRI" (the four plots as before) and "Single CPI": top, the
+  transmitted pulse train over the whole CPI with the receive windows shaded (N × N_PRI samples,
+  zoom to see each pulse). Bottom (Claude's proposal, accepted for review): **slow time** for the
+  selected target: Re of the echo phasor exp(−j4πR/λ) as a continuous line at the true Doppler, the
+  one sample each pulse takes of it, the slower sinusoid those samples trace (the folded Doppler:
+  2570.6 Hz at PRF 819.7 Hz appears at +111.6 Hz), and the Doppler taper ±w_n. Ties the pulse train
+  to the Doppler filter (a DFT across exactly these samples) and shows Doppler aliasing.
+

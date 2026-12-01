@@ -242,7 +242,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             for k = 1:numel(changed)
                 switch changed{k}
                     case {'chanView', 'chanSel', 'distUnit', 'plotDim', 'plotScale', 'patternStep_deg', 'mapFold', ...
-                            'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps', 'patOverlay', 'patAlpha'}, lv = 4;
+                            'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps', 'patOverlay', 'patAlpha', 'cutFold'}, lv = 4;
                     case {'dfOn', 'dfTaper', 'dopFftStep'}, lv = 3;
                     case 'pcOn', lv = 2;                  % the transmitted pulse does not change
                     case 'pcTaper'
@@ -316,6 +316,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             DopplerFilterExplorer.selectToggle(app.C.scaleGroup, p.plotScale);
             DopplerFilterExplorer.selectToggle(app.C.distGroup, p.distUnit);
             DopplerFilterExplorer.selectToggle(app.C.foldGroup, p.mapFold);
+            DopplerFilterExplorer.selectToggle(app.C.rcFold, p.cutFold);
+            DopplerFilterExplorer.selectToggle(app.C.dcFold, p.cutFold);
             DopplerFilterExplorer.selectToggle(app.C.patGroup, p.patOverlay);
             ui.SignalChainAppBase.sset(app.C.patAlpha, 'Value', min(p.patAlpha, 0.5));
             if p.noiseOn, nz = 'on'; else, nz = 'off'; end
@@ -353,7 +355,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.drawMap();
             app.drawCuts();
             app.drawReadouts();
-            if level <= 3 || changedLook, app.Stale.waveform = true; end   % pulse and tapers
+            if level <= 3 || changedLook || ~isfield(app.Nat, 'wSel') || app.Nat.wSel ~= app.Sel
+                app.Stale.waveform = true;                            % pulse, tapers, CPI view
+            end
             if level <= 1 || changedLook || ~isfield(app.Cache, 'patStep') || app.Cache.patStep ~= app.P.patternStep_deg
                 app.Stale.antenna = true;
             end
@@ -617,8 +621,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         end
 
         function drawCuts(app)
-            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.DistU;
-            lin = strcmp(app.P.plotScale, 'linear');
+            % Range cut (matched-filter response) and Doppler cut (Doppler filter response) through
+            % the selected target's peak. Folded: one unambiguous interval, 0 ... R_unamb and
+            % -PRF/2 ... +PRF/2 as range rate. Unfolded: the same response repeated in every
+            % ambiguity interval over the extents of interest and trimmed to them, with the
+            % interval edges dashed and each interval labelled by its fold (Blaine 2026-12-01).
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.DistU;  U = app.DistName;
+            lin = strcmp(app.P.plotScale, 'linear');  unf = strcmp(app.P.cutFold, 'unfolded');  u = sp.unf;
             if lin, V = c.P; ylab = 'Power (linear, noise = 1)'; nf = 1;
             else, V = 10*log10(max(c.P, 1e-30)); ylab = 'dB (noise = 0 dB)'; nf = 0; end
             if app.Sel > 0
@@ -630,34 +639,102 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             set([H.rcNoise, H.dcNoise], 'YData', [nf nf]);
             ui.SignalChainAppBase.sset(H.rc.YLabel, 'String', ylab);
             ui.SignalChainAppBase.sset(H.dc.YLabel, 'String', ylab);
-            % range cut through the target's Doppler bin (or pulse): the matched-filter response
-            x = w.range_m / du;
-            set(H.rcLine, 'XData', x, 'YData', V(:, col));
+            Ru = w.Runamb_m;  A = sp.rdotAmb_mps;
+            % ---- range cut through the target's Doppler bin (or pulse)
+            yr = V(:, col);
+            if unf
+                xr = u.range_m / du;  yr = yr(u.ri);  xlr = [app.P.rMin_m, app.P.rMax_m] / du;
+                k = floor(app.P.rMin_m / Ru) : floor(app.P.rMax_m / Ru);       % range folds in view
+                lo = max(k * Ru, app.P.rMin_m);  hi = min((k + 1) * Ru, app.P.rMax_m);
+                app.foldMarks(H.rc, H.rcB, H.rcK, u.bR_m / du, (lo + hi) / 2 / du, ...
+                    arrayfun(@(q) sprintf('k = %d', q), k, 'UniformOutput', false));
+                rinfo = sprintf('  [%d range folds: R + k R_{unamb}, R_{unamb} = %.1f %s]', u.nAmbR, Ru/du, U);
+            else
+                xr = w.range_m / du;  xlr = [0 Ru / du];
+                app.foldMarks(H.rc, H.rcB, H.rcK, [], [], {});  rinfo = '';
+            end
+            set(H.rcLine, 'XData', xr, 'YData', yr);
             if sp.dfOn
                 sl = sprintf('Doppler bin f_d = %+.1f Hz (%+.2f m/s)', sp.fd_hz(col), sp.rdot_mps(col));
             else
                 sl = sprintf('pulse n = %d', col - 1);
             end
             if sp.pcOn, what = 'matched-filter output'; else, what = 'raw echo (no pulse compression)'; end
-            ui.SignalChainAppBase.sset(H.rcTxt, 'String', sprintf('%s through %s at %s', what, lbl, sl));
-            ui.SignalChainAppBase.sset(H.rc.XLabel, 'String', sprintf('Range (%s)', app.DistName));
-            app.holdLim(H.rc, 'rc', [0 w.Runamb_m/du], DopplerFilterExplorer.valLim(V(:, col), lin));
-            % Doppler cut through the target's range sample: the Doppler filter response
-            if sp.dfOn, xd = sp.rdot_mps; xlab = 'Range rate (m/s, folded; + opening)';
-            else, xd = (0:w.N-1).'; xlab = 'Pulse n (slow time)'; end
-            set(H.dcLine, 'XData', xd, 'YData', V(row, :));
+            ui.SignalChainAppBase.sset(H.rcTxt, 'String', sprintf('%s through %s at %s%s', what, lbl, sl, rinfo));
+            ui.SignalChainAppBase.sset(H.rc.XLabel, 'String', sprintf('Range (%s)', U));
+            app.cutLim(H.rc, 'rcut', xlr, DopplerFilterExplorer.valLim(V(:, col), lin));
+            % ---- Doppler cut through the target's range sample
+            yd = V(row, :);
+            if sp.dfOn && unf
+                xd = u.rdot_mps;  yd = yd(u.ord(u.ci));  xld = [app.P.rdotMin_mps, app.P.rdotMax_mps];
+                xlab = 'Range rate (m/s, unfolded; + opening)';
+                rs = sort(sp.rdot_mps);  b0 = (rs(end) + rs(1) + A) / 2;        % edge above the folded interval
+                mm = floor((xld(1) - b0) / A) + 1 : floor((xld(2) - b0) / A) + 1;
+                lo = max(b0 + (mm - 1) * A, xld(1));  hi = min(b0 + mm * A, xld(2));
+                app.foldMarks(H.dc, H.dcB, H.dcK, u.bD_mps, (lo + hi) / 2, ...
+                    arrayfun(@(q) sprintf('m = %+d', q), mm, 'UniformOutput', false));
+                dinfo = sprintf('  [%d Doppler folds: Ṙ + m λ·PRF/2, λ·PRF/2 = %.1f m/s]', u.nAmbD, A);
+            elseif sp.dfOn
+                xd = sp.rdot_mps;  xld = [-A/2, A/2];  xlab = 'Range rate (m/s, folded: ±λ·PRF/4; + opening)';
+                app.foldMarks(H.dc, H.dcB, H.dcK, [], [], {});  dinfo = '';
+            else
+                xd = (0:w.N-1).';  xld = [-0.5, w.N - 0.5];  xlab = 'Pulse n (slow time)';
+                app.foldMarks(H.dc, H.dcB, H.dcK, [], [], {});  dinfo = '';
+            end
+            set(H.dcLine, 'XData', xd, 'YData', yd);
             if sp.dfOn, what = 'Doppler filter bank output'; else, what = 'slow-time samples (no Doppler filtering)'; end
-            ui.SignalChainAppBase.sset(H.dcTxt, 'String', sprintf('%s through %s at range %.2f %s', what, lbl, x(row), app.DistName));
+            ui.SignalChainAppBase.sset(H.dcTxt, 'String', sprintf('%s through %s at range %.2f %s%s', ...
+                what, lbl, w.range_m(row)/du, U, dinfo));
             ui.SignalChainAppBase.sset(H.dc.XLabel, 'String', xlab);
-            app.holdLim(H.dc, ['dc' num2str(sp.dfOn)], sort([xd(1) xd(end)]), DopplerFilterExplorer.valLim(V(row, :), lin));
+            app.cutLim(H.dc, ['dcut' num2str(sp.dfOn)], xld, DopplerFilterExplorer.valLim(V(row, :), lin));
+            app.foldMarks(H.rc, H.rcB, H.rcK);  app.foldMarks(H.dc, H.dcB, H.dcK);   % labels at the new top
+            % ---- truth: folded, or the true range / range rate when unfolded
             if isempty(t)
                 set([H.rcTru, H.dcTru], 'Visible', 'off');
+                ui.SignalChainAppBase.sset(H.rcTruTxt, 'String', 'red dashed: truth (CPI centre)');
             else
-                set(H.rcTru, 'XData', t.R_fold_m/du * [1 1], 'YData', H.rc.YLim, 'Visible', 'on');
+                if unf, xt = t.R_c_m; xdt = t.Rdot_c_mps; tl = 'true'; else, xt = t.R_fold_m; xdt = t.Rdot_fold_mps; tl = 'folded'; end
+                set(H.rcTru, 'XData', xt/du * [1 1], 'YData', H.rc.YLim, 'Visible', 'on');
                 if sp.dfOn
-                    set(H.dcTru, 'XData', t.Rdot_fold_mps * [1 1], 'YData', H.dc.YLim, 'Visible', 'on');
+                    set(H.dcTru, 'XData', xdt * [1 1], 'YData', H.dc.YLim, 'Visible', 'on');
                 else
                     set(H.dcTru, 'Visible', 'off');
+                end
+                set([H.rcTruTxt, H.dcTruTxt], 'String', sprintf('red dashed: truth (%s, CPI centre)', tl));
+            end
+        end
+
+        function cutLim(app, ax, key, xl, yl)
+            % Cut limits: x exactly the interval or the extents (set when they change), y only grows;
+            % a user zoom survives updates that change neither.
+            if isfield(app.Held, key)
+                o = app.Held.(key);  yl = [min(o.y(1), yl(1)), max(o.y(2), yl(2))];
+            else
+                o = struct('x', [], 'y', []);
+            end
+            if ~isequal(o.x, xl), ax.XLim = xl; end
+            if ~isequal(o.y, yl), ax.YLim = yl; end
+            app.Held.(key) = struct('x', xl, 'y', yl);
+        end
+
+        function foldMarks(~, ax, ln, tx, edges, centres, labels)
+            % Ambiguity-interval edges (light dashed) and fold labels at the top of the cut. With
+            % only ax, ln, tx: move the labels to the current top (after the limits changed).
+            yl = ax.YLim;
+            if nargin < 5
+                for i = 1:numel(tx), if strcmp(tx(i).Visible, 'on'), tx(i).Position(2) = yl(2); end, end
+                return
+            end
+            X = reshape([edges(:), edges(:), NaN(numel(edges), 1)].', 1, []);
+            Y = repmat([-1e6 1e6 NaN], 1, numel(edges));
+            if isempty(X), X = NaN; Y = NaN; end
+            set(ln, 'XData', X, 'YData', Y);
+            show = numel(labels) <= numel(tx);                       % too many folds: edges only
+            for i = 1:numel(tx)
+                if show && i <= numel(labels)
+                    set(tx(i), 'Position', [centres(i), yl(2), 0], 'String', labels{i}, 'Visible', 'on');
+                else
+                    set(tx(i), 'Visible', 'off');
                 end
             end
         end
@@ -708,6 +785,57 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.holdLim(H.wAx(4), 'w4', [0 1], yl);
             H.wAx(4).Title.String = sprintf('Tapers: range %s (%.2f dB), Doppler %s (%.2f dB)', ...
                 app.P.pcTaper, 10*log10(w.pcGain), app.P.dfTaper, 10*log10(sp.dfGain / w.N));
+            app.drawCpi();
+        end
+
+        function drawCpi(app)
+            % Single-CPI view (Blaine 2026-12-01). Top: the transmitted pulse train from the start
+            % to the end of the CPI, s(t - n PRI) for n = 0 ... N-1, with the receive windows (the
+            % time between pulses) shaded. Bottom (Claude's proposal): slow time, the selected
+            % target's echo phase sampled once per pulse, exp(-j 4 pi R_n / lambda): the true
+            % Doppler f_d as a continuous phasor, the samples the pulses take of it, and the slower
+            % (folded) sinusoid those samples trace when f_d is above PRF/2, with the Doppler taper.
+            % The Doppler filter is a DFT across exactly these samples.
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;
+            N = w.N;  L = w.N_PRI;  NT = w.N_T;  pri = w.pri_s;  cpi = N * pri;
+            x = zeros(L, N);  x(1:NT, :) = repmat(w.wf.s_tx, 1, N);          % one PRI per column
+            tt = ((0:L*N - 1).' / w.fs_hz) * 1e3;                            % ms from the CPI start
+            set(H.cRe, 'XData', tt, 'YData', real(x(:)));
+            t0 = (0:N-1) * pri * 1e3;  Tm = w.T_s * 1e3;  am = max(abs(w.wf.s_tx));
+            set(H.cEnv, 'XData', reshape([t0; t0; t0 + Tm; t0 + Tm; NaN(1, N)], 1, []), ...
+                'YData', reshape(repmat([0; am; am; 0; NaN], 1, N), 1, []));
+            rx = [t0 + Tm; t0 + pri*1e3];                                     % receive windows
+            set(H.cRx, 'Vertices', [reshape([rx(1,:); rx(2,:); rx(2,:); rx(1,:)], [], 1), ...
+                reshape(repmat([-1.3; -1.3; 1.3; 1.3], 1, N), [], 1)], 'Faces', reshape(1:4*N, 4, []).');
+            app.holdLim(H.cAx(1), 'cpi1', [0 cpi*1e3], [-1.3 1.3]);
+            H.cAx(1).Title.String = sprintf(['Transmitted pulse train over the CPI: N = %d pulses, PRI = %.3f ms, ' ...
+                'T = %.1f µs (duty %.1f %%); shaded: receive windows (zoom in to see each pulse)'], ...
+                N, pri*1e3, w.T_s*1e6, 100*w.duty);
+            % ---- slow time
+            K = numel(c.truth);
+            if app.Sel < 1 || app.Sel > K
+                set([H.sCont, H.sMk, H.sFold, H.sW, H.sWn], 'XData', NaN, 'YData', NaN);
+                H.cAx(2).Title.String = 'Slow time: add or select a target';
+                app.Nat.wSel = app.Sel;
+                return
+            end
+            t = c.truth(app.Sel);  lam = w.lambda_m;
+            tn = (0:N-1).' * pri;                                            % pulse times from the CPI start
+            phn = -4*pi * t.R_m(:) / lam;                                    % echo phase at each pulse
+            nd = min(max(ceil(20 * abs(t.fd_c_hz) * cpi), 2000), 2e5);
+            td = linspace(0, cpi - pri + w.T_s, nd).';
+            tau = td - (t.tc_s - cfg.sim.t0_s);                              % from the CPI centre
+            phd = -4*pi * (t.R_c_m + t.Rdot_c_mps * tau + t.Rddot_c_mps2 * tau.^2 / 2) / lam;
+            set(H.sCont, 'XData', td*1e3, 'YData', cos(phd));
+            set(H.sMk, 'XData', tn*1e3, 'YData', cos(phn));
+            set(H.sFold, 'XData', td*1e3, 'YData', cos(phn(1) + 2*pi * t.fd_fold_hz * td));
+            wn = sp.w(:) / max(sp.w);
+            set(H.sW, 'XData', tn*1e3, 'YData', wn);  set(H.sWn, 'XData', tn*1e3, 'YData', -wn);
+            app.holdLim(H.cAx(2), 'cpi2', [0 cpi*1e3], [-1.3 1.3]);
+            H.cAx(2).Title.String = sprintf(['Slow time, Target %d: echo phase -4πR/λ sampled once per pulse. ' ...
+                'f_d = %+.1f Hz at PRF %.1f Hz is seen at %+.2f Hz (folded %+d PRF)'], ...
+                app.Sel, t.fd_c_hz, w.prf_hz, t.fd_fold_hz, t.dopAmb);
+            app.Nat.wSel = app.Sel;
         end
 
         function drawAntenna(app)
@@ -1135,7 +1263,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
 
             % ---------------- view "waveform": the pulse
             vw = app.addView('waveform');
-            p = uipanel(vw, 'Title', 'Pulse: Waveform and Signal processing panels');
+            H.pulseTabs = uitabgroup(vw);
+            p = uitab(H.pulseTabs, 'Title', 'Single PRI: pulse, modulation, spectrum, tapers');
+            H.tabCpi = uitab(H.pulseTabs, 'Title', 'Single CPI: pulse train and slow time');
             tl = tiledlayout(p, 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
             for k = 1:4, H.wAx(k) = ui.SignalChainAppBase.styleAxes(nexttile(tl, k)); end
             H.wRe  = plot(H.wAx(1), NaN, NaN, '-', 'Color', [0 0.45 0.74]);
@@ -1154,6 +1284,24 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             legend(H.wAx(4), [H.wTr, H.wTd], {'Range taper across the pulse', 'Doppler taper across the CPI'}, ...
                 'Location', 'south', 'AutoUpdate', 'off');
             xlabel(H.wAx(4), 'Position (fraction of the pulse / of the CPI)');  ylabel(H.wAx(4), 'Weight');
+            tl = tiledlayout(H.tabCpi, 2, 1, 'Padding', 'compact', 'TileSpacing', 'compact');
+            for k = 1:2, H.cAx(k) = ui.SignalChainAppBase.styleAxes(nexttile(tl, k)); end
+            H.cRx  = patch(H.cAx(1), 'Faces', 1:4, 'Vertices', NaN(4, 2), 'FaceColor', [0.47 0.67 0.19], ...
+                'FaceAlpha', 0.12, 'EdgeColor', 'none');
+            H.cRe  = plot(H.cAx(1), NaN, NaN, '-', 'Color', [0 0.45 0.74]);
+            H.cEnv = plot(H.cAx(1), NaN, NaN, 'k-', 'LineWidth', 1.2);
+            legend(H.cAx(1), [H.cRe, H.cEnv, H.cRx], {'Re s(t)', '|s(t)| (transmit on)', 'Receive window'}, ...
+                'Location', 'southeast', 'AutoUpdate', 'off');
+            xlabel(H.cAx(1), 't from the CPI start (ms)');  ylabel(H.cAx(1), 'Amplitude');
+            H.sW    = plot(H.cAx(2), NaN, NaN, '--', 'Color', [0.85 0.33 0.10], 'LineWidth', 1);
+            H.sWn   = plot(H.cAx(2), NaN, NaN, '--', 'Color', [0.85 0.33 0.10], 'LineWidth', 1, 'HandleVisibility', 'off');
+            H.sCont = plot(H.cAx(2), NaN, NaN, '-', 'Color', [0.6 0.6 0.6], 'LineWidth', 0.5);
+            H.sFold = plot(H.cAx(2), NaN, NaN, '-', 'Color', [0 0.45 0.74], 'LineWidth', 1.5);
+            H.sMk   = plot(H.cAx(2), NaN, NaN, 'o', 'MarkerSize', 4, 'Color', [0.9 0 0], 'MarkerFaceColor', [0.9 0 0]);
+            legend(H.cAx(2), [H.sCont, H.sMk, H.sFold, H.sW], {'Re e^{jφ(t)}: true Doppler, continuous', ...
+                'Samples at the pulses (what the radar gets)', 'Sinusoid the samples trace (folded Doppler)', ...
+                'Doppler taper w_n (±)'}, 'Location', 'southeast', 'AutoUpdate', 'off');
+            xlabel(H.cAx(2), 't from the CPI start (ms)');  ylabel(H.cAx(2), 'Re of the echo phasor');
 
             % ---------------- view "antenna": tabs (left), gains along azimuth (right)
             va = app.addView('antenna');
@@ -1215,8 +1363,10 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % ---------------- cuts
             H.tabRange = uitab(app.L.bottom, 'Title', 'Range cut (matched-filter response)');
             H.tabDop   = uitab(app.L.bottom, 'Title', 'Doppler cut (Doppler filter response)');
-            [H.rc, H.rcLine, H.rcTru, H.rcTxt, H.rcNoise] = DopplerFilterExplorer.cutAxes(H.tabRange, 'Range');
-            [H.dc, H.dcLine, H.dcTru, H.dcTxt, H.dcNoise] = DopplerFilterExplorer.cutAxes(H.tabDop, 'Range rate (m/s)');
+            [H.rc, H.rcLine, H.rcTru, H.rcTxt, H.rcNoise, H.rcTruTxt, H.rcB, H.rcK, gr] = DopplerFilterExplorer.cutAxes(H.tabRange, 'Range');
+            app.C.rcFold = app.cutToggle(gr);
+            [H.dc, H.dcLine, H.dcTru, H.dcTxt, H.dcNoise, H.dcTruTxt, H.dcB, H.dcK, gd] = DopplerFilterExplorer.cutAxes(H.tabDop, 'Range rate (m/s)');
+            app.C.dcFold = app.cutToggle(gd);
             app.H = H;
             app.showView('scene');
         end
@@ -1258,6 +1408,16 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.TgtSub(k) = sub;
         end
 
+        function bg = cutToggle(app, g)
+            % Folded | Unfolded for both cuts (one parameter, a toggle in each tab).
+            bg = DopplerFilterExplorer.toggles(g, '', {'Folded', 'Unfolded'}, {'folded', 'unfolded'}, [86 86], ...
+                {'One unambiguous interval: 0 ... R_unamb, ±PRF/2 as range rate', ...
+                 'Repeated over every ambiguity interval of the extents of interest (Signal processing panel), trimmed to them'}, ...
+                @(v) app.onControl('cutFold', v, false));
+            uilabel(g, 'Text', 'Dashed: ambiguity-interval edges; k = range fold, m = Doppler fold', 'FontSize', 10, ...
+                'FontColor', [0.35 0.35 0.35]);
+        end
+
         function onReset(app)
             app.Sel = 1;
             app.applyParams(core.doppler.defaultParams(), {'all'});
@@ -1289,8 +1449,11 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             if ~isempty(b) && bg.SelectedObject ~= b, bg.SelectedObject = b; end
         end
 
-        function [ax, ln, tru, txt, nf] = cutAxes(tab, xl)
-            g = uigridlayout(tab, [1 1], 'Padding', [4 4 4 4]);
+        function [ax, ln, tru, txt, nf, truTxt, bnd, lab, gt] = cutAxes(tab, xl)
+            % A cut tab: a row for the Folded | Unfolded toggle (gt), then the axes. bnd = ambiguity
+            % edges (light dashed), lab = fold labels.
+            g = uigridlayout(tab, [2 1], 'RowHeight', {28, '1x'}, 'Padding', [4 2 4 4], 'RowSpacing', 2);
+            gt = uigridlayout(g, [1 2], 'ColumnWidth', {190, '1x'}, 'Padding', [0 0 0 0]);
             ax = uiaxes(g);
             ui.SignalChainAppBase.styleAxes(ax);
             ln = plot(ax, NaN, NaN, '-', 'Color', [0 0.45 0.74], 'LineWidth', 1.2);
@@ -1299,8 +1462,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             xlabel(ax, xl);  ylabel(ax, 'dB (noise = 0 dB)');
             txt = text(ax, 0.01, 0.98, '', 'Units', 'normalized', 'FontSize', 10, 'FontWeight', 'bold', ...
                 'VerticalAlignment', 'top');
-            text(ax, 0.99, 0.98, 'red dashed: truth (folded, CPI centre)', 'Units', 'normalized', 'FontSize', 9, ...
+            truTxt = text(ax, 0.99, 0.98, 'red dashed: truth (folded, CPI centre)', 'Units', 'normalized', 'FontSize', 9, ...
                 'Color', [0.8 0 0], 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top');
+            bnd = plot(ax, NaN, NaN, '--', 'Color', [0.55 0.55 0.55], 'LineWidth', 1);
+            for i = 1:24
+                lab(i) = text(ax, NaN, NaN, '', 'FontSize', 9, 'Color', [0.4 0.4 0.4], 'HorizontalAlignment', 'center', ...
+                    'VerticalAlignment', 'bottom', 'Visible', 'off'); %#ok<AGROW>
+            end
         end
 
         function [g3, g2, surf3, axAz, axEl, lnAz, lnEl] = patternTab(tab)

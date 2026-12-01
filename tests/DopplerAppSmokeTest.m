@@ -351,5 +351,49 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual([al.Layout.Column, rm.Layout.Column], [1 2]);
             tc.verifyLessThan(al.Parent.Layout.Row, a.Spec.t1_range_m.lbl.Layout.Row);
         end
+
+        function a14_unfoldedCutsAndCpiView(tc)
+            a = tc.App;  H = a.H;
+            c = a.result().cfg;  w = c.wave;  u = c.sp.unf;  t = a.result().truth(1);
+            % folded cuts: exactly one unambiguous interval
+            tc.verifyEqual(H.rc.XLim, [0 w.Runamb_m/1e3], 'AbsTol', 1e-9);
+            tc.verifyEqual(H.dc.XLim, [-1 1] * c.sp.rdotAmb_mps / 2, 'AbsTol', 1e-9);
+            % unfolded: the response repeated over the extents, edges dashed, folds labelled
+            a.setParam('cutFold', 'unfolded');
+            tc.verifyEqual(a.C.rcFold.SelectedObject.Text, 'Unfolded');
+            tc.verifyEqual(a.C.dcFold.SelectedObject.Text, 'Unfolded');
+            tc.verifyEqual(H.rc.XLim, [a.P.rMin_m a.P.rMax_m]/1e3, 'AbsTol', 1e-9);
+            tc.verifyEqual(H.dc.XLim, [a.P.rdotMin_mps a.P.rdotMax_mps], 'AbsTol', 1e-9);
+            tc.verifyEqual(numel(H.rcLine.XData), numel(u.range_m));
+            e = H.rcB.XData(~isnan(H.rcB.XData));
+            tc.verifyEqual(unique(e), u.bR_m/1e3, 'AbsTol', 1e-9);
+            tc.verifyEqual(nnz(strcmp({H.rcK.Visible}, 'on')), u.nAmbR);
+            tc.verifyEqual(nnz(strcmp({H.dcK.Visible}, 'on')), u.nAmbD);
+            tc.verifyEqual(H.rcTru.XData(1), t.R_c_m/1e3, 'AbsTol', 1e-9);       % true, not folded
+            tc.verifyEqual(H.dcTru.XData(1), t.Rdot_c_mps, 'AbsTol', 1e-9);
+            % a higher PRF: more range folds and fewer Doppler folds, same extents
+            nR = u.nAmbR;  nD = u.nAmbD;
+            a.setParam('prf_hz', 2000);
+            u2 = a.result().cfg.sp.unf;
+            tc.verifyGreaterThan(u2.nAmbR, nR);  tc.verifyLessThan(u2.nAmbD, nD);
+            tc.verifyEqual(H.rc.XLim, [a.P.rMin_m a.P.rMax_m]/1e3, 'AbsTol', 1e-9);
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.showTab('range');  a.snapshot(fullfile(root, 'out', 'doppler_cut_range_unfolded.png'));
+            a.showTab('doppler');  a.snapshot(fullfile(root, 'out', 'doppler_cut_doppler_unfolded.png'));
+            fprintf('a14 PRF %.0f -> 2000 Hz: range folds %d -> %d, Doppler folds %d -> %d over the extents\n', ...
+                w.prf_hz, nR, u2.nAmbR, nD, u2.nAmbD);
+            a.setParams(struct('prf_hz', w.prf_hz, 'cutFold', 'folded'));
+            % single-CPI view: pulse train and slow time
+            a.showFigures('waveform');  H.pulseTabs.SelectedTab = H.tabCpi;
+            c = a.result().cfg;  w = c.wave;  t = a.result().truth(1);
+            tc.verifyEqual(numel(H.cRe.XData), w.N * w.N_PRI);
+            tc.verifyEqual(H.cAx(1).XLim(2), w.N * w.pri_s * 1e3, 'RelTol', 1e-9);
+            tc.verifyEqual(H.sMk.YData(:), cos(-4*pi * t.R_m(:) / w.lambda_m), 'AbsTol', 1e-12);
+            f = interp1(H.sFold.XData, H.sFold.YData, H.sMk.XData);   % the folded sinusoid runs through the samples
+            tc.verifyLessThan(max(abs(f - H.sMk.YData)), 0.2);
+            a.snapshot(fullfile(root, 'out', 'doppler_cpi_view.png'));
+            H.pulseTabs.SelectedTab = H.pulseTabs.Children(1);
+            a.showFigures('scene');
+        end
     end
 end

@@ -159,3 +159,9 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Distance sliders get round steps/limits in nmi (suspected cause of the lock; Blaine to confirm).
 - Tests updated (t06, t13, t17, t18, a04, a12, a13); scene/Doppler core 30/30, Doppler smoke 13/13.
 
+## [2026-12-01] session | App 4 round 9: unfolded cuts, single-CPI pulse view
+- Range / Doppler cuts: Folded | Unfolded with fold-labelled ambiguity edges; exact x limits.
+- Pulse view: Single PRI tab (as before) and Single CPI tab (pulse train over the CPI; slow-time
+  echo phase showing the sampled and folded Doppler).
+- Test a14; Doppler smoke 14/14; checkcode 0. Round 8's nmi-slider fix still awaits Blaine's check.
+

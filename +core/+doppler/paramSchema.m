@@ -11,6 +11,7 @@ C = {
 'rMax_m'       'm'     100*1852     1e3    2e6    1e3   {}  'sigproc'  'Blaine 2026-11-29: 100 nmi' 'Largest range of interest: sets how many range ambiguities the unfolded map spans'
 'rdotMin_mps'  'm/s'   -1029        -1e4   1e4    1     {}  'sigproc'  'Blaine 2026-11-29: Mach 3 closing' 'Most negative (closing) range rate of interest'
 'rdotMax_mps'  'm/s'   343          -1e4   1e4    1     {}  'sigproc'  'Blaine 2026-11-29: Mach 1 opening' 'Most positive (opening) range rate of interest'
+'cutFold'      ''      'folded'     []     []     []    {'folded','unfolded'} 'display' 'Blaine 2026-12-01' 'Range and Doppler cuts: one unambiguous interval, or unfolded over the extents of interest'
 'mapFold'      ''      'folded'     []     []     []    {'folded','unfolded'} 'display' 'Blaine 2026-11-29' 'Datacube map: folded (one unambiguous interval) or unfolded (tiled over the extents of interest)'
 'patOverlay'   ''      'on'         []     []     []    {'on','off'} 'display' 'Blaine 2026-11-30' 'Draw the 0 dB SNR antenna pattern on the scenario'
 'patAlpha'     ''      0.06         0      1      0.01  {}  'display'  'Blaine 2026-11-30 (very translucent)' 'Opacity of the antenna-pattern overlay'
