@@ -149,3 +149,20 @@ each round, what was built, and choices Claude made that he may revisit.
   Cost: the Chebyshev 60 dB taper on transmit loses 4.60 dB of energy (vs 1.83 dB mismatch on
   receive), so the default target is 9.3 dB per channel noise-free (was 12.1). 'rx' stays selectable.
 
+## Eighth round (Blaine, 2026-12-01)
+- **km → nmi still locked** the target Range and Position E/N/U sliders (round 7's mid-drag fix
+  did not help). New suspect: the converted step and limits (100 m = 0.0539957 nmi; limits
+  0.0539957 … 215.98) are not round; the km ones (0.1, 0.1 … 400) are. Distance sliders now get a
+  round step (nearest 1-2-5: 0.05 nmi) and limits on that grid (0.1 … 215.95 nmi). Not reproducible
+  headless; Blaine to confirm. Fallback if it still locks: no uislider Step on distance sliders
+  (snap only on release).
+- **Heading as angles:** θ from true North on the North-East plane (+90 = East, −90 = West;
+  default = the velocity direction: ownship −90°, target 1 143.13°) and φ = elevation above the
+  North-East plane (default 0), for the ownship and every target. Replaces the normalized E/N/U
+  components (confusing). Align velocity to heading kept (button).
+- **Targets decoupled from the beam:** target azimuth = offset from the ownship heading θ on the
+  North-East plane, elevation = offset from the ownship pitch φ (`az_deg`, `el_deg`; was
+  `azOffset_deg` from the beam). Default az 20° keeps the narwal_acc geometry. The beam azimuth is
+  now "from the antenna boresight" (= the ownship heading) and moves only the beam (t06 checks the
+  targets stay put when the beam moves). Add target copies the selected target 5 km further out.
+

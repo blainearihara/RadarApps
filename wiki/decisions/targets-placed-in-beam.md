@@ -1,5 +1,5 @@
 ---
-status: active
+status: superseded
 updated: 2026-11-28
 verified: 2026-11-28
 files: [+core/+scene/targetSchema.m, +core/+scene/config.m, +core/+scene/makeTarget.m]
@@ -18,3 +18,6 @@ tags: [decision, targets, beam]
   `command.steering_angle_deg` = target 1 azimuth); 60 nmi reproduces narwal_acc's startEnu to
   0.01 m (t01). Three targets with offsets 0, 0, −1.2 sit at 20, 20, 18.8° (t06).
 - Targets drift apart in angle as t0 advances; that is physics, shown in the read-outs.
+
+**Superseded 2026-12-01** (Blaine): target azimuth and elevation are now offsets from the ownship
+heading θ and pitch φ, independent of the beam; see [[doppler-filter-revisions]] (eighth round).

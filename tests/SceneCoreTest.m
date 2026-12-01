@@ -15,9 +15,9 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             % Ownship stationary at the origin, nose North, beam at 0 deg; one target straight
             % ahead moving along the line of sight: R(t) = R0 + v t + a t^2/2 exactly.
             p = core.doppler.defaultParams();
-            p.ownVE_mps = 0;  p.ownHdgE = 0;  p.ownHdgN = 1;  p.beamAz_deg = 0;
+            p.ownVE_mps = 0;  p.ownHeading_deg = 0;  p.beamAz_deg = 0;
             p.noiseOn = false;  p.eclipseOn = false;
-            p.targets = core.scene.makeTarget('range_m', R0, 'vE_mps', 0, 'vN_mps', v, ...
+            p.targets = core.scene.makeTarget('range_m', R0, 'az_deg', 0, 'vE_mps', 0, 'vN_mps', v, ...
                 'aE_mps2', 0, 'aN_mps2', a);
             for k = 1:2:numel(varargin), p.(varargin{k}) = varargin{k+1}; end
         end
@@ -92,14 +92,18 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             tc.verifyEqual(k.Rddot_mps2, 30*ones(size(t)), 'AbsTol', 1e-9);
         end
 
-        function t06_targetsDefaultToTheBeamCentre(tc)
+        function t06_targetAnglesFromTheHeading(tc)
+            % Target azimuth is measured from the ownship heading, not the beam (Blaine 2026-12-01):
+            % moving the beam leaves the targets where they are.
             p = core.doppler.defaultParams();
             p.targets = [core.scene.makeTarget(), core.scene.makeTarget('range_m', 9e4), ...
-                core.scene.makeTarget('range_m', 8e4, 'azOffset_deg', -1.2)];
+                core.scene.makeTarget('range_m', 8e4, 'az_deg', 18.8)];
             cfg = core.doppler.config(p);
             az = arrayfun(@(t) core.scene.losKinematics(cfg, t, 0).az_deg, cfg.tgt);
             fprintf('t06 azimuths at t = 0: %s deg (beam %g)\n', mat2str(az.', 8), p.beamAz_deg);
             tc.verifyEqual(az.', [20 20 18.8], 'AbsTol', 1e-9);
+            p.beamAz_deg = -30;  cfg2 = core.doppler.config(p);
+            tc.verifyEqual(vertcat(cfg2.tgt.pos0), vertcat(cfg.tgt.pos0), 'AbsTol', 1e-9);
         end
 
         function t07_rangeEquationByHand(tc)
@@ -205,7 +209,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
 
         function t13_channelPhasesFollowTheAngle(tc)
             p = SceneCoreTest.radial(50e3, 0, 0, 'modulation', 'LFM');
-            p.targets.azOffset_deg = 2;
+            p.targets.az_deg = 2;
             cfg = core.doppler.config(p);  sc = core.scene.trajectory(cfg);
             [X, gen] = core.scene.dataCube(cfg, sc);
             mc = round(gen.delay_samp(1)) + 90;
@@ -213,7 +217,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             u = sind(2);  y = cfg.ant.yChan_m;
             pred = exp(1j*2*pi*(y - y(1)) * u / cfg.wave.lambda_m);
             tc.verifyEqual(x / x(1), pred, 'AbsTol', 1e-9);
-            p.targets.azOffset_deg = 0;
+            p.targets.az_deg = 0;
             cfg = core.doppler.config(p);
             X = core.scene.dataCube(cfg, core.scene.trajectory(cfg));
             x = squeeze(X(mc, 1, :));
@@ -273,13 +277,13 @@ classdef SceneCoreTest < matlab.unittest.TestCase
         function t17_relativeRaeRoundTrip(tc)
             cfg = core.doppler.config(core.doppler.defaultParams());
             [r, az, el] = core.scene.relativeRae(cfg, cfg.tgt(1).pos0);
-            tc.verifyEqual([r az el], [111120 0 0], 'AbsTol', 1e-6);
+            tc.verifyEqual([r az el], [111120 20 0], 'AbsTol', 1e-6);
             pos = [-90e3, 60e3, 12e3];                                 % an ENU point off the beam
             [r, az, el] = core.scene.relativeRae(cfg, pos);
             p = core.doppler.defaultParams();
-            p.targets = core.scene.makeTarget('range_m', r, 'azOffset_deg', az, 'el_deg', el);
+            p.targets = core.scene.makeTarget('range_m', r, 'az_deg', az, 'el_deg', el);
             cfg2 = core.doppler.config(p);
-            fprintf('t17 ENU %s -> R %.1f m, az offset %.3f, el %.3f -> ENU %s\n', mat2str(pos), r, az, el, ...
+            fprintf('t17 ENU %s -> R %.1f m, az from heading %.3f, el %.3f -> ENU %s\n', mat2str(pos), r, az, el, ...
                 mat2str(cfg2.tgt(1).pos0, 9));
             tc.verifyEqual(cfg2.tgt(1).pos0, pos, 'AbsTol', 1e-6);
         end
@@ -287,12 +291,12 @@ classdef SceneCoreTest < matlab.unittest.TestCase
         function t18_headingAndCrab(tc)
             % Default: heading = velocity direction, the nose follows the velocity. Crabbing:
             % ownship flying West with its nose 10 deg north of West; the beam (20 deg right of the
-            % nose) and the target placement follow the nose. The crab angle is kept as the track turns.
+            % antenna boresight) and the target placement (20 deg right of the heading) follow the nose. The crab angle is kept as the track turns.
             p = core.doppler.defaultParams();
             cfg = core.doppler.config(p);
             [h, pt] = core.scene.attitude(cfg.own, cfg.own.vel0);
             tc.verifyEqual([h pt], [-90 0], 'AbsTol', 1e-12);
-            p.ownHdgE = -cosd(10);  p.ownHdgN = sind(10);                  % nose at heading -80 deg
+            p.ownHeading_deg = -80;                                       % nose 10 deg north of the track
             cfg = core.doppler.config(p);
             [h, pt] = core.scene.attitude(cfg.own, cfg.own.vel0);
             tc.verifyEqual([h pt], [-80 0], 'AbsTol', 1e-9);
@@ -307,9 +311,12 @@ classdef SceneCoreTest < matlab.unittest.TestCase
             % at rest at t = 0: the nose stays on the heading
             p.ownVE_mps = 0;  cfg = core.doppler.config(p);
             tc.verifyEqual(core.scene.attitude(cfg.own, [100 0 0]), -80, 'AbsTol', 1e-9);
-            % a zero heading vector is refused
-            p.ownHdgE = 0;  p.ownHdgN = 0;
-            tc.verifyError(@() core.doppler.config(p), 'doppler:badParam');
+            % pitch: the nose and the targets' elevation follow phi
+            p.ownPitch_deg = 5;  cfg = core.doppler.config(p);
+            [~, pt] = core.scene.attitude(cfg.own, cfg.own.vel0);
+            tc.verifyEqual(pt, 5, 'AbsTol', 1e-9);
+            r5 = cfg.tgt(1).pos0 - cfg.own.pos0;
+            tc.verifyEqual(asind(r5(3) / norm(r5)), 5, 'AbsTol', 1e-9);
             fprintf('t18 nose -80 deg with track -90 (crab +10): target bearing %.1f deg, after a 30 deg turn nose %.1f deg\n', ...
                 atan2d(r(1), r(2)), h2);
         end

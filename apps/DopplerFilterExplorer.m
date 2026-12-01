@@ -27,7 +27,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     %   Public API (besides setParam / setParams / snapshot / close):
     %     app.setTarget(k, name, value)   one field of target k (core.scene.targetSchema), or
     %                                     'posE_m' / 'posN_m' / 'posU_m' (ENU at t = 0, linked)
-    %     app.addTarget()                 a new target in the beam, 5 km beyond the selected one
+    %     app.addTarget()                 a copy of the selected target, 5 km beyond it
     %     app.removeTarget(k)             app.selectTarget(k)
     %     app.showFigures(v)              'scene' | 'waveform' | 'antenna'
     %     app.showTab(name)               'range' | 'doppler' | 'geometry' | 'element' | 'uv' | 'array'
@@ -78,7 +78,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             if ~isempty(i)
                 % ENU position at t = 0 -> range, azimuth offset, elevation (the stored placement)
                 pos = app.Cache.cfg.tgt(k).pos0;  pos(i) = value;
-                [T(k).range_m, T(k).azOffset_deg, T(k).el_deg] = core.scene.relativeRae(app.Cache.cfg, pos);
+                [T(k).range_m, T(k).az_deg, T(k).el_deg] = core.scene.relativeRae(app.Cache.cfg, pos);
             else
                 T(k).(name) = value;
             end
@@ -91,8 +91,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             if isempty(T)
                 t = core.scene.makeTarget();
             else
-                t = T(max(app.Sel, 1));                    % same kinematics, in the beam centre
-                t.azOffset_deg = 0;
+                t = T(max(app.Sel, 1));                    % same kinematics and angles, 5 km beyond
                 t.range_m = t.range_m + 5e3;
             end
             app.Sel = numel(T) + 1;
@@ -967,7 +966,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
 
             % ---------------- left 2: Antenna
             G = app.addSection('Antenna', false, 'antenna');
-            app.addSlider(G, 'beamAz_deg', 'Beam azimuth from the nose (°): targets sit relative to it', struct('fmt', '%.1f'));
+            app.addSlider(G, 'beamAz_deg', 'Beam azimuth from the antenna boresight (°; boresight = ownship heading)', struct('fmt', '%.1f'));
             app.addSlider(G, 'numElem', 'Array elements', struct('fmt', '%.0f', 'lim', [2 128]));
             app.addSlider(G, 'subarrayRatio', 'Subarray ratio r:1 (consecutive elements per channel)', struct('fmt', '%.0f', ...
                 'tip', ['r consecutive elements form each receive channel; a partial last group is a channel too. ' ...
@@ -1032,10 +1031,10 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             G = app.addSection('Kinematics', true, 'scene');
             app.L.kin = G;
             gr = app.addRowGrid(G, {'1x', 150});
-            uilabel(gr, 'Text', 'States at t = 0; targets sit relative to the beam', 'FontSize', 10, ...
+            uilabel(gr, 'Text', 'States at t = 0; target angles from the ownship heading', 'FontSize', 10, ...
                 'FontColor', [0.35 0.35 0.35]);
             app.C.addBtn = uibutton(gr, 'Text', '+ Add target', 'ButtonPushedFcn', @(~, ~) app.addTarget(), ...
-                'Tooltip', 'New target in the beam centre, 5 km beyond the selected one, same motion');
+                'Tooltip', 'Copy of the selected target, 5 km beyond it');
             sub = app.addSubSection(G, 'Ownship', true, 'own', DopplerFilterExplorer.colOwn);
             g = sub.grid;
             km = struct('scale', 1e3, 'fmt', '%.1f', 'dist', true);
@@ -1046,10 +1045,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(g, 'ownVE_mps', 'Velocity East (m/s)', vel);
             app.addSlider(g, 'ownVN_mps', 'Velocity North (m/s)', vel);
             app.addSlider(g, 'ownVU_mps', 'Velocity Up (m/s)', setf(vel, 'lim', [-300 300]));
-            hdg = struct('fmt', '%.2f');
-            app.addSlider(g, 'ownHdgE', 'Heading East (nose direction; normalized)', hdg);
-            app.addSlider(g, 'ownHdgN', 'Heading North', hdg);
-            app.addSlider(g, 'ownHdgU', 'Heading Up', hdg);
+            app.addSlider(g, 'ownHeading_deg', 'Heading θ from true North (°, +90 = East): the antenna boresight', struct('fmt', '%.1f'));
+            app.addSlider(g, 'ownPitch_deg', 'Pitch φ above the North-East plane (°)', struct('fmt', '%.1f', 'lim', [-45 45]));
             gr = app.addRowGrid(g, {'1x'});
             uibutton(gr, 'Text', 'Align velocity to heading', 'ButtonPushedFcn', @(~, ~) app.alignVelocity(0), ...
                 'Tooltip', 'Turn the velocity onto the heading, same speed (no crab)');
@@ -1238,8 +1235,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             km = struct('scale', 1e3, 'fmt', '%.1f', 'dist', true);
             pos = @(lo, hi, d) struct('min', lo, 'max', hi, 'step', 100, 'desc', d);
             app.addSlider(g, 'range_m', 'Range from the ownship (%s)', tg(setf(km, 'lim', [0.1 400], 'box', [0.1 1000])));
-            app.addSlider(g, 'azOffset_deg', 'Azimuth offset from the beam centre (°)', tg(struct('fmt', '%.1f', 'lim', [-10 10])));
-            app.addSlider(g, 'el_deg', 'Elevation from the ownship (°)', tg(struct('fmt', '%.1f', 'lim', [-10 10])));
+            app.addSlider(g, 'az_deg', 'Azimuth from the ownship heading θ (°, + right)', tg(struct('fmt', '%.1f', 'lim', [-90 90])));
+            app.addSlider(g, 'el_deg', 'Elevation from the ownship pitch φ (°)', tg(struct('fmt', '%.1f', 'lim', [-45 45])));
             app.addSlider(g, 'posE_m', 'Position East (%s)', tg(setf(km, 'lim', [-300 300], 'box', [-1000 1000], ...
                 'row', pos(-1e6, 1e6, 'East at t = 0; updates range, azimuth offset and elevation'))));
             app.addSlider(g, 'posN_m', 'Position North (%s)', tg(setf(km, 'lim', [-300 300], 'box', [-1000 1000], ...
@@ -1251,9 +1248,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(g, 'vE_mps', 'Velocity East (m/s)', tg(vel));
             app.addSlider(g, 'vN_mps', 'Velocity North (m/s)', tg(vel));
             app.addSlider(g, 'vU_mps', 'Velocity Up (m/s)', tg(setf(vel, 'lim', [-300 300])));
-            app.addSlider(g, 'hdgE', 'Heading East (nose direction; normalized)', tg(struct('fmt', '%.2f')));
-            app.addSlider(g, 'hdgN', 'Heading North', tg(struct('fmt', '%.2f')));
-            app.addSlider(g, 'hdgU', 'Heading Up', tg(struct('fmt', '%.2f')));
+            app.addSlider(g, 'heading_deg', 'Heading θ from true North (°, +90 = East)', tg(struct('fmt', '%.1f')));
+            app.addSlider(g, 'pitch_deg', 'Pitch φ above the North-East plane (°)', tg(struct('fmt', '%.1f', 'lim', [-45 45])));
             app.addSlider(g, 'aE_mps2', 'Acceleration East (m/s²)', tg(acc));
             app.addSlider(g, 'aN_mps2', 'Acceleration North (m/s²)', tg(acc));
             app.addSlider(g, 'aU_mps2', 'Acceleration Up (m/s²)', tg(acc));

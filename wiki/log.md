@@ -152,3 +152,10 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Tests: d12, a13 new; a01/a02/d10/t10/t12 adjusted for the tx default; scene/Doppler core and
   Doppler smoke pass; checkcode 0.
 
+## [2026-12-01] session | App 4 round 8: heading angles, targets from the heading, nmi slider steps
+- Heading θ/φ angles replace the E/N/U components (ownship and targets); Align kept.
+- Target az/el now from the ownship heading/pitch, independent of the beam (decision
+  [[targets-placed-in-beam]] superseded); beam azimuth from the antenna boresight.
+- Distance sliders get round steps/limits in nmi (suspected cause of the lock; Blaine to confirm).
+- Tests updated (t06, t13, t17, t18, a04, a12, a13); scene/Doppler core 30/30, Doppler smoke 13/13.
+

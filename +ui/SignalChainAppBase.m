@@ -372,8 +372,12 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
         end
 
         function applyDistUnit(app, key)
+            % Round step and limits in display units: in nmi the converted step (100 m = 0.0539957
+            % nmi) and limits are not round, and such a slider locked in the UI (Blaine 2026-12-01).
             s = app.Spec.(key);  du = app.DistU;
-            s.scale = du;  s.lim = s.siLim / du;  s.box = s.siBox / du;  s.step = s.siStep / du;
+            st = ui.SignalChainAppBase.niceStep(s.siStep / du);
+            s.scale = du;  s.step = st;  s.box = s.siBox / du;
+            s.lim = round([ceil(s.siLim(1) / du / st - 1e-9), floor(s.siLim(2) / du / st + 1e-9)] * st, 10);
             set(s.sl, 'Limits', s.lim, 'MajorTicks', s.lim, ...
                 'MajorTickLabels', {sprintf(s.fmt, s.lim(1)), sprintf(s.fmt, s.lim(2))});
             if isprop(s.sl, 'Step'), s.sl.Step = s.step; end
@@ -464,6 +468,13 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
 
         function setHeader(btn, title, open)
             if open, btn.Text = [char(9662) '  ' title]; else, btn.Text = [char(9656) '  ' title]; end
+        end
+
+        function s = niceStep(v)
+            % Nearest 1, 2 or 5 x 10^k (a round slider step in display units).
+            e = 10^floor(log10(v));  m = v / e;
+            c = [1 2 5 10];  [~, i] = min(abs(log(m ./ c)));
+            s = round(c(i) * e, 12);
         end
 
         function v = niceUp(v)

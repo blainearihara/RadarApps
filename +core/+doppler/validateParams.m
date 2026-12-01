@@ -12,11 +12,6 @@ if ~isfield(p, 'targets'), p.targets = core.scene.makeTarget(); end
 p.targets = core.scene.checkTargets(p.targets, id);
 nc = ceil(p.numElem / p.subarrayRatio);                 % receive channels (last may be partial)
 if p.chanSel > nc, error(id, 'chanSel = %d but there are %d channels', p.chanSel, nc); end
-if norm([p.ownHdgE, p.ownHdgN, p.ownHdgU]) < 1e-6, error(id, 'Ownship heading: at least one component must be non-zero'); end
-for k = 1:numel(p.targets)
-    t = p.targets(k);
-    if norm([t.hdgE, t.hdgN, t.hdgU]) < 1e-6, error(id, 'Target %d heading: at least one component must be non-zero', k); end
-end
 if p.rMin_m >= p.rMax_m, error(id, 'Range of interest: min (%g m) must be below max (%g m)', p.rMin_m, p.rMax_m); end
 if p.rdotMin_mps >= p.rdotMax_mps
     error(id, 'Range rate of interest: min (%g m/s) must be below max (%g m/s)', p.rdotMin_mps, p.rdotMax_mps);

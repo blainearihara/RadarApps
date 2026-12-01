@@ -5,7 +5,7 @@ function cfg = config(p, g)
 %     cfg.wave  carrier, PRF/PRI, CPI, sampling grid, pulse (core.makeWaveform), range axis
 %     cfg.ant   ULA along the body right axis: subarrays (ratio r:1, partial last one), failed
 %               elements, element pattern, powers, gains, losses, beam
-%     cfg.own   ownship state at t = 0: pos0, vel0, acc0, hdg0 (unit heading = the nose; 1x3 ENU)
+%     cfg.own   ownship state at t = 0: pos0, vel0, acc0, hdg0 (unit heading = the nose, from theta / phi)
 %     cfg.tgt   target states at t = 0 (placed by range/angle), rcs
 %     cfg.sim   scene time t0, noise, seeds (noise, RCS), Swerling model, eclipsing, fast-time Doppler
 c = 299792458;
@@ -69,26 +69,28 @@ cfg.ant = a;
 o.pos0 = [p.ownE_m, p.ownN_m, p.ownU_m];
 o.vel0 = [p.ownVE_mps, p.ownVN_mps, p.ownVU_mps];
 o.acc0 = [p.ownAE_mps2, p.ownAN_mps2, p.ownAU_mps2];
-o.hdg0 = unitHeading([p.ownHdgE, p.ownHdgN, p.ownHdgU]);   % nose at t = 0 (Blaine 2026-11-30)
+o.hdg0 = headingVector(p.ownHeading_deg, p.ownPitch_deg);   % nose at t = 0 (Blaine 2026-12-01)
 cfg.own = o;
 [h0, p0] = core.scene.attitude(o, o.vel0);
 [ax, ay, az] = core.scene.bodyAxes(h0, p0);
 K = numel(p.targets);
 cfg.tgt = repmat(struct('pos0', [], 'vel0', [], 'acc0', [], 'hdg0', [], 'rcs_dbsm', [], 'range0_m', [], ...
-    'az0_deg', [], 'el0_deg', [], 'azOffset_deg', []), K, 1);
+    'az0_deg', [], 'el0_deg', [], 'az_deg', []), K, 1);
 for k = 1:K
     t = p.targets(k);
-    azk = p.beamAz_deg + t.azOffset_deg;         % body azimuth at t = 0
-    b = [sind(azk)*cosd(t.el_deg), cosd(azk)*cosd(t.el_deg), sind(t.el_deg)];  % [right nose up]
-    cfg.tgt(k).pos0 = o.pos0 + t.range_m * (b(1)*ax + b(2)*ay + b(3)*az);
+    % bearing = ownship heading + az on the North-East plane, elevation = ownship pitch + el
+    % (Blaine 2026-12-01: independent of the beam)
+    u = headingVector(p.ownHeading_deg + t.az_deg, p.ownPitch_deg + t.el_deg);
+    cfg.tgt(k).pos0 = o.pos0 + t.range_m * u;
+    azk = atan2d(dot(u, ax), dot(u, ay));        % body azimuth at t = 0 (from the nose)
     cfg.tgt(k).vel0 = [t.vE_mps, t.vN_mps, t.vU_mps];
     cfg.tgt(k).acc0 = [t.aE_mps2, t.aN_mps2, t.aU_mps2];
-    cfg.tgt(k).hdg0 = unitHeading([t.hdgE, t.hdgN, t.hdgU]);
+    cfg.tgt(k).hdg0 = headingVector(t.heading_deg, t.pitch_deg);
     cfg.tgt(k).rcs_dbsm = t.rcs_dbsm;
     cfg.tgt(k).range0_m = t.range_m;
     cfg.tgt(k).az0_deg  = azk;
-    cfg.tgt(k).el0_deg  = t.el_deg;
-    cfg.tgt(k).azOffset_deg = t.azOffset_deg;
+    cfg.tgt(k).el0_deg  = asind(dot(u, az));
+    cfg.tgt(k).az_deg   = t.az_deg;
 end
 
 % ---- simulation ---------------------------------------------------------------------------
@@ -96,7 +98,7 @@ cfg.sim = struct('t0_s', p.t0_s, 'noiseOn', p.noiseOn, 'seed', p.seed, 'rcsSeed'
     'eclipseOn', p.eclipseOn, 'fastTimeDop', p.fastTimeDop);
 end
 
-function h = unitHeading(v)
-% Heading components (any length) -> unit vector; a zero vector is refused in validateParams.
-h = v / max(norm(v), eps);
+function u = headingVector(theta_deg, phi_deg)
+% Unit ENU vector at compass angle theta (from North, + toward East) and elevation phi.
+u = [sind(theta_deg)*cosd(phi_deg), cosd(theta_deg)*cosd(phi_deg), sind(phi_deg)];
 end

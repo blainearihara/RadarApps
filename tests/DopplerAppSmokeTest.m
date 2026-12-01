@@ -75,8 +75,8 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(a.Sel, 2);
             tc.verifyEqual(r.cfg.tgt(2).range0_m - r.cfg.tgt(1).range0_m, 5e3, 'AbsTol', 1e-9);
             tc.verifyEqual(r.cfg.tgt(2).az0_deg, r.cfg.tgt(1).az0_deg, 'AbsTol', 1e-12);
-            a.setTarget(2, 'azOffset_deg', -1.2);
-            tc.verifyEqual(a.result().cfg.tgt(2).az0_deg, 20 - 1.2, 'AbsTol', 1e-9);
+            a.setTarget(2, 'az_deg', 18.8);                              % from the ownship heading
+            tc.verifyEqual(a.result().cfg.tgt(2).az0_deg, 18.8, 'AbsTol', 1e-9);
             a.selectTarget(1);
             tc.verifyEqual(a.Sel, 1);
             a.removeTarget(1);
@@ -283,12 +283,12 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
         function a12_headingAndPatternOverlay(tc)
             a = tc.App;  H = a.H;
             % heading controls (ownship and each target), default = velocity direction
-            tc.verifyTrue(all(isfield(a.Spec, {'ownHdgE', 'ownHdgN', 'ownHdgU', 't1_hdgE', 't1_hdgN', 't1_hdgU'})));
+            tc.verifyTrue(all(isfield(a.Spec, {'ownHeading_deg', 'ownPitch_deg', 't1_heading_deg', 't1_pitch_deg'})));
             c = a.result().cfg;
             tc.verifyEqual(c.own.hdg0, c.own.vel0 / norm(c.own.vel0), 'AbsTol', 1e-12);
             tc.verifyEqual(c.tgt(1).hdg0, c.tgt(1).vel0 / norm(c.tgt(1).vel0), 'AbsTol', 1e-12);
             % crab the ownship 10 deg: the dashed (heading) arrow turns, the solid (velocity) does not
-            a.setParams(struct('ownHdgE', -cosd(10), 'ownHdgN', sind(10)));
+            a.setParam('ownHeading_deg', -80);
             hv = [H.hdg(1).UData, H.hdg(1).VData];  vv = [H.vel(1).UData, H.vel(1).VData];
             tc.verifyEqual(atan2d(hv(1), hv(2)), -80, 'AbsTol', 1e-9);
             tc.verifyEqual(atan2d(vv(1), vv(2)), -90, 'AbsTol', 1e-9);
@@ -297,10 +297,10 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             c = a.result().cfg;
             tc.verifyEqual(c.own.vel0 / norm(c.own.vel0), c.own.hdg0, 'AbsTol', 1e-12);
             tc.verifyEqual(norm(c.own.vel0), 343, 'AbsTol', 1e-9);        % speed kept
-            a.setTarget(1, 'hdgN', 0);  a.alignVelocity(1);
-            tc.verifyEqual(a.P.targets(1).vN_mps, 0, 'AbsTol', 1e-9);
+            a.setTarget(1, 'heading_deg', 90);  a.alignVelocity(1);       % target heading East
+            tc.verifyEqual([a.P.targets(1).vE_mps, a.P.targets(1).vN_mps], [500 0], 'AbsTol', 1e-9);
             % pattern overlay: on by default, very translucent; tip on the beam = 0 dB range
-            a.setParam('targets', core.scene.makeTarget());  a.setParams(struct('ownHdgE', -1, 'ownHdgN', 0, 'ownVE_mps', -343, 'ownVN_mps', 0));
+            a.setParam('targets', core.scene.makeTarget());  a.setParams(struct('ownHeading_deg', -90, 'ownVE_mps', -343, 'ownVN_mps', 0));
             c = a.result().cfg;
             tc.verifyEqual(H.pat.Visible, matlab.lang.OnOffSwitchState.on);
             tc.verifyLessThanOrEqual(H.pat.FaceAlpha, 0.1);
@@ -332,6 +332,9 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a = tc.App;
             a.setParam('distUnit', 'nmi');
             s = a.Spec.t1_range_m;
+            tc.verifyEqual(s.step, 0.05);                                % round step in nmi (not 0.0539957)
+            tc.verifyEqual(s.lim, [0.1 215.95], 'AbsTol', 1e-9);
+            tc.verifyEqual(a.Spec.t1_posE_m.step, 0.05);  tc.verifyEqual(a.Spec.ownE_m.step, 0.05);
             s.sl.Value = 65;                                             % the thumb, as the UI holds it
             s.sl.ValueChangingFcn(s.sl, struct('Value', 70));            % drag event
             tc.verifyEqual(a.P.targets(1).range_m / 1852, 70, 'AbsTol', 0.06);

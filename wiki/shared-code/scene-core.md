@@ -42,8 +42,8 @@ Shared by the signal-chain apps (App 4 on; beamforming next). Why it exists:
   dB-polar pattern overlay (radius = R_t (1 + SNR/20 dB)).
 - `core.doppler.zeroDbRange(cfg, az, el, rcs)`: range of 0 dB post-beamformed single-CPI SNR per
   direction (bisection on log R, atmospheric loss included); scales the scenario pattern overlay.
-- `relativeRae(cfg, pos0)`: ENU at t = 0 → range, azimuth offset from the beam, elevation (the
-  inverse of the target placement; round trip exact, t17).
+- `relativeRae(cfg, pos0)`: ENU at t = 0 → range, azimuth from the ownship heading θ, elevation
+  from the ownship pitch φ (the inverse of the target placement; round trip exact, t17).
 - `rangeEquation`: SNR per channel per pulse (linear form of `ref/RadarRangeEquation.m`).
 - `swerling` ([[swerling-per-cpi]]); `dataCube`: `[N_PRI × N × N_c]`, frequency-domain delay,
   phase −4πR_n/λ, channel phase 2π y_c (u − u_b)/λ, unit noise (RandStream threefry, seed `seed`;

@@ -45,7 +45,7 @@ C = {
 'noiseFigure_db' 'dB'  5            0      20     0.1   {}  'antenna'  'GetParams antenna.noise_figure_db' 'Receiver noise figure'
 'sysLoss_db'   'dB'    5            0      30     0.1   {}  'antenna'  'GetParams antenna.system_losses_db' 'System losses'
 'atmLoss_dbpkm' 'dB/km' 0.0015      0      0.1    5e-4  {}  'antenna'  'GetParams antenna.atm_loss_per_km_db' 'One-way atmospheric loss per km'
-'beamAz_deg'   'deg'   20           -75    75     0.1   {}  'antenna'  'narwal_acc target azimuth (GetParams command.steering_angle_deg)' 'Beam steering azimuth from the nose (positive = right)'
+'beamAz_deg'   'deg'   20           -75    75     0.1   {}  'antenna'  'narwal_acc target azimuth (GetParams command.steering_angle_deg)' 'Beam steering azimuth from the antenna boresight = the ownship heading (positive = right); independent of the targets (Blaine 2026-12-01)'
 % ---- ownship (narwal_acc Rxship), initial state at t = 0
 'ownE_m'       'm'     0            -1e6   1e6    100   {}  'ownship'  'narwal_acc Rxship.startEnu_m' 'Ownship East at t = 0'
 'ownN_m'       'm'     0            -1e6   1e6    100   {}  'ownship'  'narwal_acc Rxship.startEnu_m' 'Ownship North at t = 0'
@@ -56,9 +56,8 @@ C = {
 'ownAE_mps2'   'm/s^2' 0            -100   100    0.5   {}  'ownship'  'narwal_acc Rxship.accEnu_mps2' 'Ownship acceleration East'
 'ownAN_mps2'   'm/s^2' 0            -100   100    0.5   {}  'ownship'  'narwal_acc Rxship.accEnu_mps2' 'Ownship acceleration North'
 'ownAU_mps2'   'm/s^2' 0            -100   100    0.5   {}  'ownship'  'narwal_acc Rxship.accEnu_mps2' 'Ownship acceleration Up'
-'ownHdgE'      ''      -1           -1     1      0.01  {}  'ownship'  'Blaine 2026-11-30 (= velocity direction)' 'Heading East: nose direction at t = 0 (normalized with N, U); the array boresight. Differs from the velocity = crabbing'
-'ownHdgN'      ''      0            -1     1      0.01  {}  'ownship'  'Blaine 2026-11-30 (= velocity direction)' 'Heading North (normalized with E, U)'
-'ownHdgU'      ''      0            -1     1      0.01  {}  'ownship'  'Blaine 2026-11-30 (= velocity direction)' 'Heading Up (normalized with E, N)'
+'ownHeading_deg' 'deg' -90          -180   180    0.1   {}  'ownship'  'Blaine 2026-12-01 (= velocity direction)' 'Heading theta: nose direction at t = 0 on the North-East plane, from true North (+90 = East, -90 = West); the antenna boresight. Differs from the velocity = crabbing'
+'ownPitch_deg' 'deg'   0            -90    90     0.1   {}  'ownship'  'Blaine 2026-12-01' 'Pitch phi: nose elevation above the North-East plane at t = 0'
 % ---- simulation
 't0_s'         's'     0            0      30     0.2   {}  'sim'      'Blaine 2026-11-28' 'Scene time: objects propagate from their t = 0 states; the CPI starts transmitting at t0'
 'noiseOn'      ''      true         []     []     []    {}  'sim'      'GetParams sim.generate_noise' 'Add receiver noise (unit power per complex sample)'
