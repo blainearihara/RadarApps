@@ -182,3 +182,16 @@ each round, what was built, and choices Claude made that he may revisit.
   2570.6 Hz at PRF 819.7 Hz appears at +111.6 Hz), and the Doppler taper ±w_n. Ties the pulse train
   to the Doppler filter (a DFT across exactly these samples) and shows Doppler aliasing.
 
+## Tenth round (Blaine, 2026-12-01)
+- Top bar: **Main figures** moved left of Combine-over-channel; buttons now **Scene | Antenna |
+  Pulse**.
+- **Pattern overlay reverted from the dB polar plot** (round 7) to the physical scale: the mainlobe
+  tip on the beam sits at the 0 dB post-beamformed single-CPI SNR range (359 km by default with
+  the tx taper; target 1 at 111 km is +21.1 dB). Its **shape is now tab "4. Array pattern"** as a
+  **3-D shell** (transmit gain; dB scale: radius ∝ gain in dB over 40 dB like ui.PatternSurface3D,
+  linear scale: ∝ gain), plain translucent faces, no colour scale, lighting or edges; opacity slider
+  kept. Grid: the 3-D pattern step plus 0.25° steps within ±4° of the beam so the 1.8° mainlobe tip
+  is drawn. The linear array has no elevation focus, so the shell is a cone about the array axis as
+  tall as it is long; the scene box now holds the whole shell (±200 km in Up by default), which
+  flattens the tracks; Off restores the box. The azimuth-cut choice of round 6 is superseded.
+

@@ -256,7 +256,8 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             C = a.C;
             tc.verifyEqual(C.viewGroup.Title, 'Combine-over-channel');
             tc.verifyEqual({C.viewGroup.Children.Text}, {'Mean', 'Max'});
-            tc.verifyEqual(sort({C.figGroup.Children.Text}), sort({'Scene', 'Pulse', 'Antenna'}));
+            tc.verifyEqual(flip({C.figGroup.Children.Text}), {'Scene', 'Antenna', 'Pulse'});     % left to right
+            tc.verifyLessThan(C.figGroup.Layout.Column, C.viewGroup.Layout.Column);
             tc.verifyEqual(C.noiseGroup.Title, 'White Gaussian');
             tc.verifyEqual(C.noiseGroup.SelectedObject.Text, 'Noise');
             tc.verifyTrue(isfield(a.Spec, 'pcOn') && isfield(a.Spec, 'dfOn'));   % now in Simulation
@@ -306,11 +307,13 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyLessThanOrEqual(H.pat.FaceAlpha, 0.1);
             Rt = a.result().sc.tgt(1).kin.R_m(1);
             Mb = core.doppler.cpiSnr(c, Rt, 20, 0, a.P.targets(1).rcs_dbsm);   % margin on the beam (dB)
-            R0 = Rt * (1 + Mb / 20);                                     % dB polar plot: tip
+            R0 = core.doppler.zeroDbRange(c, 20, 0, a.P.targets(1).rcs_dbsm);  % tip: 0 dB SNR range
             po = core.scene.propagate(c.own, c.sim.t0_s);
             d = sqrt((H.pat.XData*1e3 - po(1)).^2 + (H.pat.YData*1e3 - po(2)).^2 + (H.pat.ZData*1e3 - po(3)).^2);
             tc.verifyEqual(max(d(:)), R0, 'RelTol', 1e-6);                % the mainlobe tip
-            tc.verifyGreaterThanOrEqual(diff(H.scene.XLim), 0.6 * R0 / 1e3);   % the scene box holds the tip
+            tc.verifyGreaterThan(size(H.pat.ZData, 1), 2);                % a 3-D shell, not a cut
+            tc.verifyEqual(H.pat.EdgeColor, 'none');
+            tc.verifyGreaterThanOrEqual(diff(H.scene.XLim), 0.6 * R0 / 1e3);   % the scene box holds the shell
             a.setTarget(1, 'rcs_dbsm', a.P.targets(1).rcs_dbsm - Mb);   % exactly 0 dB margin: tip on the target
             d = sqrt((H.pat.XData*1e3 - po(1)).^2 + (H.pat.YData*1e3 - po(2)).^2 + (H.pat.ZData*1e3 - po(3)).^2);
             tc.verifyEqual(max(d(:)), Rt, 'RelTol', 1e-6);
@@ -323,8 +326,8 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.setParam('patAlpha', 0.06);
             a.setParam('patOverlay', 'off');
             tc.verifyEqual(H.pat.Visible, matlab.lang.OnOffSwitchState.off);
-            fprintf('a12 crab 10 deg drawn; beam margin %+.1f dB -> tip %.1f km (target at %.1f km, %.2f R_t)\n', ...
-                Mb, R0/1e3, Rt/1e3, R0/Rt);
+            fprintf('a12 crab 10 deg drawn; beam margin %+.1f dB -> tip at the 0 dB range %.1f km (target at %.1f km)\n', ...
+                Mb, R0/1e3, Rt/1e3);
             a.setParam('patOverlay', 'on');
         end
 

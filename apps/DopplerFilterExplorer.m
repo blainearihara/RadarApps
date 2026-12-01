@@ -55,7 +55,6 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         maxT = 8
         tSpan = 30              % s, end of the scene-time slider
         posNames = {'posE_m', 'posN_m', 'posU_m'}
-        patDb = 20              % dB of SNR margin per target range on the pattern overlay
     end
 
     methods
@@ -349,9 +348,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 if isfield(app.Nat, 'mapLim'), app.Nat = rmfield(app.Nat, 'mapLim'); end
             end
             patNew = strcmp(app.P.patOverlay, 'on') && (~isfield(app.Nat, 'patKey') || ...
-                ~isequal(app.Nat.patKey, app.Sel));                % the pattern follows the selected target
+                ~isequal(app.Nat.patKey, [app.Sel, app.P.patternStep_deg]));   % follows the selected target
             if level <= 1 || changedLook || patNew, app.drawScene(); end
-            ui.SignalChainAppBase.sset(app.H.pat, 'FaceAlpha', app.P.patAlpha, 'EdgeAlpha', min(1, 3 * app.P.patAlpha));
+            ui.SignalChainAppBase.sset(app.H.pat, 'FaceAlpha', app.P.patAlpha);
             app.drawMap();
             app.drawCuts();
             app.drawReadouts();
@@ -385,7 +384,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             end
             lim = app.Nat.scene;                             % natural box over 0 ... 30 s (m)
             pb = app.drawPattern();                          % 0 dB SNR pattern (its x / y box joins)
-            if ~isempty(pb), lim(1:2, :) = [min(lim(1:2, 1), pb(:, 1)), max(lim(1:2, 2), pb(:, 2))]; end
+            if ~isempty(pb), lim = [min(lim(:, 1), pb(:, 1)), max(lim(:, 2), pb(:, 2))]; end   % the whole shell
             lim = lim / du;
             arrow = 0.07 * max(diff(lim(1,:)), diff(lim(2,:)));
             app.holdLim(ax, 'scene', lim(1,:), lim(2,:), lim(3,:));
@@ -443,16 +442,15 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         end
 
         function pb = drawPattern(app)
-            % Two-way antenna pattern on the scenario as a dB polar plot centred on the ownship
-            % (Blaine 2026-11-30): the azimuth cut through the beam (body level plane, el = 0) with
-            %   radius(az) = R_t (1 + M(az) / 20 dB),  M(az) = post-beamformed single-CPI SNR (dB)
-            % a target of the selected target's RCS would have at the selected target's range R_t
-            % in direction az (core.doppler.cpiSnr). So the mainlobe tip sits on the target when it
-            % just reaches the noise (0 dB), each 20 dB of margin adds one R_t, -20 dB is the
-            % centre. Attached to the ownship at t0: array boresight = heading (nose), mainlobe
-            % steered to the beam azimuth. The cut, not the 3-D pattern: the linear array has no
-            % elevation focus, so its 3-D pattern is a tall fan that hid the scene.
-            % pb = the cut's x / y box (m).
+            % Antenna-pattern overlay on the scenario (Blaine 2026-12-01): a plain translucent 3-D
+            % shell with the shape of tab "4. Array pattern" (transmit gain; dB plot scale: radius
+            % ~ gain in dB over a 40 dB range, as ui.PatternSurface3D; linear: radius ~ gain), scaled
+            % so the mainlobe tip on the beam reaches the range where the post-beamformed
+            % single-CPI SNR is 0 dB for the selected target's RCS (core.doppler.zeroDbRange). A
+            % target short of the tip is above the noise after processing. Attached to the ownship
+            % at t0: array boresight = heading (nose), mainlobe steered to the beam azimuth.
+            % The linear array has no elevation focus, so the shell is a fan as tall as it is long.
+            % pb = its box (m, rows x / y / z).
             H = app.H;  pb = [];
             if ~strcmp(app.P.patOverlay, 'on')
                 set(H.pat, 'Visible', 'off');  set(H.patTxt, 'Text', '');
@@ -461,30 +459,36 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             c = app.Cache;  cfg = c.cfg;  du = app.DistU;  t0 = cfg.sim.t0_s;  U = app.DistName;
             [po, vo] = core.scene.propagate(cfg.own, t0);
             [h, pt] = core.scene.attitude(cfg.own, vo);
-            [bx, by] = core.scene.bodyAxes(h, pt);
-            az = unique([-180:0.25:180, cfg.ant.beamAz_deg]).';          % fine enough for the mainlobe
+            [bx, by, bz] = core.scene.bodyAxes(h, pt);
+            st = app.P.patternStep_deg;  ba = cfg.ant.beamAz_deg;
+            az = unique([-180:st:180, ba + (-4:0.25:4)]);                % fine around the mainlobe
+            [AZ, EL] = meshgrid(az, (-90:st:90).');
             K = numel(app.P.targets);
-            if app.Sel >= 1 && app.Sel <= K
-                rcs = app.P.targets(app.Sel).rcs_dbsm;  kin = c.sc.tgt(app.Sel).kin;
-                Rt = kin.R_m(1);  nm = sprintf('Target %d', app.Sel);
+            if app.Sel >= 1 && app.Sel <= K, rcs = app.P.targets(app.Sel).rcs_dbsm; else, rcs = core.scene.makeTarget().rcs_dbsm; end
+            Gt = core.scene.arrayGains(cfg, AZ(:), EL(:));
+            Gb = core.scene.arrayGains(cfg, ba, 0);                       % on the beam: the tip
+            if strcmp(app.P.plotScale, 'linear')
+                f = Gt / Gb;
             else
-                t = core.scene.makeTarget();  rcs = t.rcs_dbsm;  Rt = t.range_m;  kin = [];  nm = 'reference';
+                f = max(10*log10(max(Gt, 1e-30) / Gb) + 40, 0) / 40;       % 40 dB shown, as tab 4
             end
-            D = DopplerFilterExplorer.patDb;
-            M = core.doppler.cpiSnr(cfg, Rt + 0 * az, az, 0 * az, rcs);
-            r = Rt * max(0, 1 + M / D);
-            P = po + r .* (sind(az) * bx + cosd(az) * by);               % right, nose
-            set(H.pat, 'XData', P(:,1)/du, 'YData', P(:,2)/du, 'ZData', P(:,3)/du, 'Visible', 'on', ...
-                'FaceAlpha', app.P.patAlpha, 'EdgeAlpha', min(1, 3 * app.P.patAlpha));
-            pb = [min(P(:,1)) max(P(:,1)); min(P(:,2)) max(P(:,2))];
-            Mb = M(az == cfg.ant.beamAz_deg);
-            if ~isempty(kin), Mt = core.doppler.cpiSnr(cfg, Rt, kin.az_deg(1), kin.el_deg(1), rcs); else, Mt = Mb; end
-            txt = sprintf('%s at %.0f %s: SNR %+.1f dB (%.1f dBsm)\ntip at %.2f x range (+%d dB = +1 x)', ...
-                nm, Rt/du, U, Mt, rcs, max(0, 1 + Mb / D), D);
-            set(H.patTxt, 'Text', txt, 'Tooltip', ['dB polar plot: post-beamformed single-CPI SNR (all channels, ' ...
-                'pulse compression and Doppler gains, mean RCS) at the selected target''s range in each direction; ' ...
-                'the target sits on the tip when its SNR is 0 dB']);
-            app.Nat.patKey = app.Sel;
+            R0 = core.doppler.zeroDbRange(cfg, ba, 0, rcs);
+            r = reshape(R0 * f, size(AZ));
+            d1 = r .* sind(AZ) .* cosd(EL);  d2 = r .* cosd(AZ) .* cosd(EL);  d3 = r .* sind(EL);   % right, nose, up
+            X = po(1) + d1*bx(1) + d2*by(1) + d3*bz(1);
+            Y = po(2) + d1*bx(2) + d2*by(2) + d3*bz(2);
+            Z = po(3) + d1*bx(3) + d2*by(3) + d3*bz(3);
+            set(H.pat, 'XData', X/du, 'YData', Y/du, 'ZData', Z/du, 'Visible', 'on', 'FaceAlpha', app.P.patAlpha);
+            pb = [min(X(:)) max(X(:)); min(Y(:)) max(Y(:)); min(Z(:)) max(Z(:))];
+            txt = sprintf('0 dB SNR range on the beam: %.0f %s (%.1f dBsm)', R0/du, U, rcs);
+            if app.Sel >= 1 && app.Sel <= K
+                kin = c.sc.tgt(app.Sel).kin;
+                snr = core.doppler.cpiSnr(cfg, kin.R_m(1), kin.az_deg(1), kin.el_deg(1), rcs);
+                txt = sprintf('%s\nTarget %d at %.0f %s: SNR %+.1f dB', txt, app.Sel, kin.R_m(1)/du, U, snr);
+            end
+            set(H.patTxt, 'Text', txt, 'Tooltip', ['Shell shaped like tab 4 (array pattern); its tip on the beam is ' ...
+                'where the post-beamformed single-CPI SNR is 0 dB for the selected target''s RCS']);
+            app.Nat.patKey = [app.Sel, st];
         end
 
         function drawMap(app)
@@ -1044,10 +1048,16 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % ---------------- top bar
             T = app.L.top;
             T.RowHeight = {'1x'};
-            T.ColumnWidth = {290, 140, 118, 128, 118, 160, 236, '1x', 100};
+            T.ColumnWidth = {290, 236, 140, 118, 128, 118, 160, '1x', 100};   % Main figures left of the toggles (Blaine 2026-12-01)
             T.ColumnSpacing = 10;
             g = DopplerFilterExplorer.cell3(T);
             app.addSlider(g, 't0_s', 'Scene time t_0: the CPI starts here (s)', struct('fmt', '%.1f'));
+            app.C.figGroup = DopplerFilterExplorer.toggles(T, 'Main figures', ...
+                {'Scene', 'Antenna', 'Pulse'}, {'scene', 'antenna', 'waveform'}, [72 76 72], ...
+                {'Scenario and processed datacube (Simulation, Kinematics panels)', ...
+                 'Array geometry and patterns (Antenna panel)', ...
+                 'Single PRI and single CPI: pulse, modulation, spectrum, tapers, pulse train (Waveform, Signal processing panels)'}, ...
+                @(v) app.showView(v));
             app.C.viewGroup = DopplerFilterExplorer.toggles(T, 'Combine-over-channel', ...
                 {'Max', 'Mean'}, {'max', 'mean'}, [60 60], ...
                 {'Largest power of the channels in each cell (pre-beamforming); raises the noise floor', ...
@@ -1067,11 +1077,6 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 {'Add white Gaussian receiver noise (unit power per complex sample) to the datacube', ...
                  'Echoes only: every stage (cube, pulse compression, Doppler filtering) without noise'}, ...
                 @(v) app.onControl('noiseOn', strcmp(v, 'on'), false));
-            app.C.figGroup = DopplerFilterExplorer.toggles(T, 'Main figures', ...
-                {'Scene', 'Pulse', 'Antenna'}, {'scene', 'waveform', 'antenna'}, [72 72 76], ...
-                {'Scenario and processed datacube (Simulation, Kinematics panels)', ...
-                 'Transmitted pulse, f(t), spectrum, tapers (Waveform, Signal processing panels)', ...
-                 'Array geometry and patterns (Antenna panel)'}, @(v) app.showView(v));
             app.C.status = uilabel(T, 'Text', '', 'FontSize', 10, 'FontColor', [0.35 0.35 0.35], 'WordWrap', 'on');
             gb = uigridlayout(T, [2 1], 'Padding', [0 0 0 0], 'RowSpacing', 4);
             uibutton(gb, 'Text', 'Rescale plots', 'ButtonPushedFcn', @(~, ~) app.rescalePlots(), ...
@@ -1189,12 +1194,12 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             gt = uigridlayout(gs, [1 5], 'ColumnWidth', {100, 128, 46, 100, '1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
             uilabel(gt, 'Text', 'Antenna pattern', 'FontSize', 10, 'FontWeight', 'bold');
             app.C.patGroup = DopplerFilterExplorer.toggles(gt, '', {'On', 'Off'}, {'on', 'off'}, [60 60], ...
-                {'Two-way azimuth pattern (level plane through the beam), drawn out to where the post-beamformed single-CPI SNR is 0 dB for the selected target''s RCS', ...
+                {'3-D shell shaped like tab 4 (array pattern), its tip at the range of 0 dB post-beamformed single-CPI SNR for the selected target''s RCS', ...
                  'Hide the pattern'}, @(v) app.onControl('patOverlay', v, false));
             uilabel(gt, 'Text', 'Opacity', 'FontSize', 10, 'HorizontalAlignment', 'right');
             app.C.patAlpha = uislider(gt, 'Limits', [0 0.5], 'MajorTicks', [], 'MinorTicks', [], ...
                 'Tooltip', 'Opacity of the pattern overlay (0 = invisible)', ...
-                'ValueChangingFcn', @(~, e) set(app.H.pat, 'FaceAlpha', e.Value, 'EdgeAlpha', min(1, 3 * e.Value)), ...
+                'ValueChangingFcn', @(~, e) set(app.H.pat, 'FaceAlpha', e.Value), ...
                 'ValueChangedFcn', @(h, ~) app.setParam('patAlpha', h.Value));
             H.patTxt = uilabel(gt, 'Text', '', 'FontSize', 9.5, 'FontColor', [0.35 0.35 0.35]);   % two lines
             ax = uiaxes(gs);
@@ -1216,8 +1221,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             H.beam = plot3(ax, NaN, NaN, NaN, '-.', 'Color', [0.2 0.2 0.2], 'LineWidth', 1);
             H.legVel = plot3(ax, NaN, NaN, NaN, '-', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.5);    % legend keys only
             H.legHdg = plot3(ax, NaN, NaN, NaN, '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.5);
-            H.pat = patch(ax, NaN(3, 1), NaN(3, 1), NaN(3, 1), [0.25 0.45 0.85], 'EdgeColor', [0.25 0.45 0.85], ...
-                'FaceAlpha', 0.06, 'EdgeAlpha', 0.18, 'Visible', 'off');                      % 0 dB SNR pattern (az cut)
+            H.pat = surf(ax, NaN(2), NaN(2), NaN(2), 'FaceColor', [0.25 0.45 0.85], 'EdgeColor', 'none', ...
+                'FaceAlpha', 0.06, 'FaceLighting', 'none', 'Visible', 'off');   % plain translucent shell
             for o = 1:1 + DopplerFilterExplorer.maxT          % line of sight ownship -> target, in its colour
                 H.los(o) = plot3(ax, NaN, NaN, NaN, '--', 'Color', app.objColor(o), 'LineWidth', 1.3, 'HandleVisibility', 'off');
             end

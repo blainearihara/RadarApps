@@ -165,3 +165,9 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   echo phase showing the sampled and folded Doppler).
 - Test a14; Doppler smoke 14/14; checkcode 0. Round 8's nmi-slider fix still awaits Blaine's check.
 
+## [2026-12-01] session | App 4 round 10: top-bar order, 3-D pattern shell back on the physical scale
+- Main figures first (Scene | Antenna | Pulse).
+- Scenario pattern: 3-D translucent shell with tab 4's shape, tip at the 0 dB SNR range (dB polar
+  mapping of round 7 reverted, by request).
+- Doppler smoke 14/14; checkcode 0.
+
