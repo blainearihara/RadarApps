@@ -171,3 +171,10 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   mapping of round 7 reverted, by request).
 - Doppler smoke 14/14; checkcode 0.
 
+## [2026-12-05] session | App 4 round 11: per-target Swerling, fixed figures
+- Swerling model + Randomize RCS draw per target (target fields `swerling`, `rcsSeed`).
+- New noise at the bottom of Simulation; opening a panel or editing an extent no longer switches
+  the figures.
+- Split the revisions page ([[doppler-filter-revisions-2]] holds rounds 6+).
+- Tests: a15 new, a05/a10/t08 adjusted; scene/Doppler core 30/30, Doppler smoke 15/15; checkcode 0.
+

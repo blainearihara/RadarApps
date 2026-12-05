@@ -25,7 +25,6 @@ tp = ((0:NT-1).' - (NT-1)/2) * w.dt_s;               % fast time about the pulse
 S  = fft(w.wf.s_tx, L);                              % transmitted pulse spectrum
 X  = complex(zeros(L, N, Nc));
 rs = RandStream('threefry', 'Seed', cfg.sim.seed);     % receiver noise (threefry: 10x faster than mrg32k3a)
-rr = RandStream('threefry', 'Seed', cfg.sim.rcsSeed);  % RCS draws, substream k = target k
 K  = numel(cfg.tgt);
 gen = struct('swFactor', cell(K, 1), 'snrCh0_db', [], 'snrCh_db', [], 'amp', [], ...
     'delay_samp', [], 'phase_rad', []);
@@ -34,8 +33,8 @@ for k = 1:K
     [Gt, Gr, phT, ~, Sc, E2] = core.scene.arrayGains(cfg, kin.az_deg, kin.el_deg);
     snr0 = core.scene.rangeEquation(cfg, kin.R_m, Gt, Gr, cfg.tgt(k).rcs_dbsm);   % reference channel
     snrI = core.scene.rangeEquation(cfg, kin.R_m, Gt, 1, cfg.tgt(k).rcs_dbsm);    % unit receive gain
-    rr.Substream = k;
-    F    = core.scene.swerling(cfg.sim.swerling, rr);
+    rr = RandStream('threefry', 'Seed', cfg.tgt(k).rcsSeed);  rr.Substream = k;   % this target's RCS draw
+    F    = core.scene.swerling(cfg.tgt(k).swerling, rr);              % its own Swerling model
     amp  = sqrt(10.^(snr0/10) * F / NT);                            % per-sample amplitude (reference)
     % channel c: field sqrt(g_e E2 / M_c) S_c, so |.|^2 = channel gain G_c (unit noise per channel)
     st   = sqrt(10.^(snrI/10) * F / NT) .* sqrt(a.ge * E2) .* Sc ./ sqrt(max(a.Malive, 1)).';   % N x Nc

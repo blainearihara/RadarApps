@@ -98,7 +98,7 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifySubstring(a.H.map.YLabel.String, 'nmi');
             a.setParam('distUnit', 'km');
             a.showTab('doppler');  a.showTab('range');
-            a.setParam('swerling', 1);
+            a.setTarget(1, 'swerling', 1);
             f1 = a.result().truth.swFactor;
             X1 = a.result().X;
             a.randomizeRcs();
@@ -227,9 +227,10 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(unique(H.planes.Vertices(:, 2)), w.Runamb_m / 1e3, 'AbsTol', 1e-9);
             tc.verifyLessThan(H.planes.FaceAlpha, 0.15);
             % unfolded map: tiled over the extents of interest, truth at the true range / rate
-            s = a.Spec.rMax_m;                            % editing an extent switches to Unfolded
+            s = a.Spec.rMax_m;
             s.ed.Value = 400;  s.ed.ValueChangedFcn(s.ed, []);
-            tc.verifyEqual(a.P.mapFold, 'unfolded');
+            tc.verifyEqual(a.P.mapFold, 'folded');                      % no automatic switch (2026-12-05)
+            a.setParam('mapFold', 'unfolded');
             tc.verifyEqual(a.P.rMax_m, 400e3);
             u = a.result().cfg.sp.unf;
             tc.verifyEqual(u.nAmbR, ceil(400e3 / w.Runamb_m));
@@ -397,6 +398,42 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             a.snapshot(fullfile(root, 'out', 'doppler_cpi_view.png'));
             H.pulseTabs.SelectedTab = H.pulseTabs.Children(1);
             a.showFigures('scene');
+        end
+
+        function a15_perTargetSwerlingAndFixedFigures(tc)
+            a = tc.App;
+            % Swerling model and RCS draw per target
+            tc.verifyFalse(isfield(a.Spec, 'swerling'));
+            tc.verifyTrue(isfield(a.Spec, 't1_swerling'));
+            a.addTarget();
+            a.setTarget(2, 'swerling', 1);
+            tr = a.result().truth;
+            tc.verifyEqual(tr(1).swFactor, 1);                         % target 1 stays Swerling 0
+            tc.verifyNotEqual(tr(2).swFactor, 1);
+            tc.verifyEqual(a.Spec.t2_swerling.sl.Value, 1);
+            f2 = tr(2).swFactor;
+            a.randomizeRcs(2);
+            tr = a.result().truth;
+            tc.verifyNotEqual(tr(2).swFactor, f2);
+            tc.verifyEqual(tr(1).swFactor, 1);
+            a.setTarget(1, 'swerling', 3);  a.randomizeRcs(1);
+            tc.verifyEqual(a.result().truth(2).swFactor, tr(2).swFactor);   % target 2's draw unchanged
+            % New noise at the bottom of Simulation
+            b = a.C.newNoiseBtn;
+            tc.verifyGreaterThan(b.Parent.Layout.Row, a.Spec.fastTimeDop.sl.Layout.Row);
+            % opening a section no longer switches the main figures
+            a.showFigures('scene');
+            s = a.Sec(strcmp({a.Sec.title}, 'Antenna'));
+            s.btn.ButtonPushedFcn(s.btn, []);
+            tc.verifyEqual(a.ActiveView, 'scene');
+            s = a.Sec(strcmp({a.Sec.title}, 'Waveform'));
+            s.btn.ButtonPushedFcn(s.btn, []);
+            tc.verifyEqual(a.ActiveView, 'scene');
+            a.setParam('rMax_m', 250e3);                                 % extents: no view or map switch
+            tc.verifyEqual(a.ActiveView, 'scene');
+            tc.verifyEqual(a.P.mapFold, 'folded');
+            fprintf('a15 Swerling factors: target 1 (model 3) %.3f, target 2 (model 1) %.3f\n', ...
+                a.result().truth(1).swFactor, a.result().truth(2).swFactor);
         end
     end
 end

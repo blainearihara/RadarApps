@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-28
+updated: 2026-12-05
 verified: 2026-11-28
 files: [+core/+scene/swerling.m, ref/utils/calcPdPfa.m, ref/utils/verify_calcPdPfa.m]
 tags: [decision, swerling, rcs]
@@ -17,3 +17,6 @@ tags: [decision, swerling, rcs]
   `rcsSeed` (noise keeps `seed`).
 - **Rejected:** textbook pulse-to-pulse decorrelation for 2/4 inside the CPI; chi-square-4
   (mean-1) draws for 3/4; `ref/SwerlingFactor.m` (its 3/4 branch has mean 0.56).
+
+- **2026-12-05 (Blaine):** the Swerling model and the RCS draw are per target (each target's own
+  model and seed), see [[doppler-filter-revisions-2]]. The one-draw-per-CPI rule is unchanged.

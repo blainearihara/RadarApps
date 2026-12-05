@@ -62,8 +62,6 @@ C = {
 't0_s'         's'     0            0      30     0.2   {}  'sim'      'Blaine 2026-11-28' 'Scene time: objects propagate from their t = 0 states; the CPI starts transmitting at t0'
 'noiseOn'      ''      true         []     []     []    {}  'sim'      'GetParams sim.generate_noise' 'Add receiver noise (unit power per complex sample)'
 'seed'         ''      1            0      1e6    1     {}  'sim'      'spec' 'Noise random seed'
-'rcsSeed'      ''      1            0      1e6    1     {}  'sim'      'Blaine 2026-11-28' 'Seed of the Swerling RCS draws (the Randomize button draws a new one)'
-'swerling'     ''      0            0      4      1     {}  'sim'      'spec (GetParams sim.swerling_type = 2)' 'Swerling model 0-4; one RCS draw per CPI (ref/utils/calcPdPfa convention)'
 'eclipseOn'    ''      true         []     []     []    {}  'sim'      'ref GenerateDataCube drops samples during transmit' 'Blank the receiver while the pulse is transmitted'
 'fastTimeDop'  ''      false        []     []     []    {}  'sim'      'GetParams sim.fast_time_dop_shift' 'Apply the Doppler shift within each pulse too (range-Doppler coupling)'
 };

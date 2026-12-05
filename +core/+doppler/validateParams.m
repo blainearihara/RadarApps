@@ -5,11 +5,15 @@ function [p, der] = validateParams(p)
 %   der = core.scene.timing(p) plus nfftStops and nfft (Doppler FFT size).
 id = 'doppler:badParam';
 p = core.scene.checkParams(p, core.doppler.paramSchema(), id);
-for n = {'osf', 'codeLen', 'numElem', 'subarrayRatio', 'failSeed', 'seed', 'rcsSeed', 'swerling', 'dopFftStep', 'chanSel'}
+for n = {'osf', 'codeLen', 'numElem', 'subarrayRatio', 'failSeed', 'seed', 'dopFftStep', 'chanSel'}
     p.(n{1}) = round(p.(n{1}));
 end
 if ~isfield(p, 'targets'), p.targets = core.scene.makeTarget(); end
 p.targets = core.scene.checkTargets(p.targets, id);
+for k = 1:numel(p.targets)
+    p.targets(k).swerling = round(p.targets(k).swerling);
+    p.targets(k).rcsSeed = round(p.targets(k).rcsSeed);
+end
 nc = ceil(p.numElem / p.subarrayRatio);                 % receive channels (last may be partial)
 if p.chanSel > nc, error(id, 'chanSel = %d but there are %d channels', p.chanSel, nc); end
 if p.rMin_m >= p.rMax_m, error(id, 'Range of interest: min (%g m) must be below max (%g m)', p.rMin_m, p.rMax_m); end

@@ -18,6 +18,8 @@ C = {
 'aE_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'Blaine 2026-11-29: 0 (narwal_acc: 18)' 'Acceleration East'
 'aN_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'Blaine 2026-11-29: 0 (narwal_acc: 18)' 'Acceleration North'
 'aU_mps2'      'm/s^2' 0       -100   100    0.5   {}  'target' 'narwal_acc Targets(1).accEnu_mps2' 'Acceleration Up'
+'swerling'     ''      0       0      4      1     {}  'target' 'Blaine 2026-12-05 (per target; was one model for all)' 'Swerling model 0-4 of this target; one RCS draw per CPI (ref/utils/calcPdPfa convention)'
+'rcsSeed'      ''      1       0      1e6    1     {}  'target' 'Blaine 2026-12-05' 'Seed of this target''s RCS draw (Randomize RCS draw picks a new one)'
 'rcs_dbsm'     'dBsm'  22      -40    60     0.5   {}  'target' 'Blaine 2026-11-29: 22 (was 30; narwal_acc: 9 dBsm)' 'Mean radar cross section (default raised so the target shows before beamforming)'
 };
 S = core.scene.schemaTable(C);

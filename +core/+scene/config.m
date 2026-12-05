@@ -74,7 +74,7 @@ cfg.own = o;
 [h0, p0] = core.scene.attitude(o, o.vel0);
 [ax, ay, az] = core.scene.bodyAxes(h0, p0);
 K = numel(p.targets);
-cfg.tgt = repmat(struct('pos0', [], 'vel0', [], 'acc0', [], 'hdg0', [], 'rcs_dbsm', [], 'range0_m', [], ...
+cfg.tgt = repmat(struct('pos0', [], 'vel0', [], 'acc0', [], 'hdg0', [], 'rcs_dbsm', [], 'swerling', [], 'rcsSeed', [], 'range0_m', [], ...
     'az0_deg', [], 'el0_deg', [], 'az_deg', []), K, 1);
 for k = 1:K
     t = p.targets(k);
@@ -87,6 +87,7 @@ for k = 1:K
     cfg.tgt(k).acc0 = [t.aE_mps2, t.aN_mps2, t.aU_mps2];
     cfg.tgt(k).hdg0 = headingVector(t.heading_deg, t.pitch_deg);
     cfg.tgt(k).rcs_dbsm = t.rcs_dbsm;
+    cfg.tgt(k).swerling = t.swerling;  cfg.tgt(k).rcsSeed = t.rcsSeed;   % per target (Blaine 2026-12-05)
     cfg.tgt(k).range0_m = t.range_m;
     cfg.tgt(k).az0_deg  = azk;
     cfg.tgt(k).el0_deg  = asind(dot(u, az));
@@ -94,7 +95,7 @@ for k = 1:K
 end
 
 % ---- simulation ---------------------------------------------------------------------------
-cfg.sim = struct('t0_s', p.t0_s, 'noiseOn', p.noiseOn, 'seed', p.seed, 'rcsSeed', p.rcsSeed, 'swerling', p.swerling, ...
+cfg.sim = struct('t0_s', p.t0_s, 'noiseOn', p.noiseOn, 'seed', p.seed, ...
     'eclipseOn', p.eclipseOn, 'fastTimeDop', p.fastTimeDop);
 end
 

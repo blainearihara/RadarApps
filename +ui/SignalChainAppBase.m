@@ -12,8 +12,9 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
     %     |  panels)     | tabs: cuts of the data (matched-filter, Doppler, ...)    |
     %     +--------------+----------------------------------------------------------+
     %
-    %   Each accordion section names the view it belongs to: opening a section shows its view
-    %   (Blaine 2026-11-29). Sections can hold collapsible sub-panels (e.g. Ownship, Target k).
+    %   Each accordion section names the view it belongs to; the sections of the visible view are
+    %   highlighted. Opening a section no longer switches the main figures (Blaine 2026-12-05: the
+    %   figures stay put while panels are browsed; the Main figures toggle picks the view). Sections can hold collapsible sub-panels (e.g. Ownship, Target k).
     %   Every parameter control is built from the parameter schema: a slider that snaps to the
     %   schema's step (discrete, Blaine 2026-11-28) plus a box that takes any allowed value.
     %   Distance controls follow the global distance unit (km / nmi).
@@ -134,13 +135,12 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
             app.Sec(end+1) = struct('btn', btn, 'row', r + 2, 'title', title, 'view', vname);
         end
 
-        function toggleSection(app, btn, row, title, vname)
+        function toggleSection(app, btn, row, title, ~)
             rh = app.L.left.RowHeight;
             open = ~isequal(rh{row}, 'fit');
             if open, rh{row} = 'fit'; else, rh{row} = 0; end
             app.L.left.RowHeight = rh;
             ui.SignalChainAppBase.setHeader(btn, title, open);
-            if open && ~isempty(vname), app.showView(vname); end
         end
 
         function sub = addSubSection(app, G, title, expanded, tag, color)

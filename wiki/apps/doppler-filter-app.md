@@ -46,7 +46,7 @@ README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[sce
 ## Blaine's revisions
 Every round of requests after M1 (2026-11-28 decisions; 2026-11-29 rounds 1–4: layout, global
 toggles, held scales, sub-panels, ENU, antenna features, km/nmi, unfolded map) is on
-[[doppler-filter-revisions]], with what was asked, what was built and Claude's own choices.
+[[doppler-filter-revisions]] and [[doppler-filter-revisions-2]], with what was asked, what was built and Claude's own choices.
 
 ## Layout (M2, revised 2026-11-29) — [[signal-chain-app-base]]
 - Top bar (round 5): scene time t0, Combine-over-channel Max | Mean, Plot dimension 2D | 3D,

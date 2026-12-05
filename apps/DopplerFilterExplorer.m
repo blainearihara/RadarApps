@@ -31,7 +31,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     %     app.removeTarget(k)             app.selectTarget(k)
     %     app.showFigures(v)              'scene' | 'waveform' | 'antenna'
     %     app.showTab(name)               'range' | 'doppler' | 'geometry' | 'element' | 'uv' | 'array'
-    %     app.randomizeRcs()   app.newNoise()   app.randomizeFailures()   app.rescalePlots()
+    %     app.randomizeRcs(k)  app.newNoise()   app.randomizeFailures()   app.rescalePlots()
 %     app.alignVelocity(k)            velocity onto the heading (k = 0 ownship, k >= 1 target k)
     %     r = app.result()                the cached stages (cfg, truth, X, Y, Z, P, meas, ...)
     %     ms = app.timeParamUpdates(name, values)   ms per update including rendering
@@ -127,8 +127,11 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             end
         end
 
-        function randomizeRcs(app)
-            app.setParam('rcsSeed', randi(1e6));
+        function randomizeRcs(app, k)
+            % New RCS draw for target k (default: the selected target); others keep theirs.
+            if nargin < 2, k = app.Sel; end
+            if k < 1 || k > numel(app.P.targets), return, end
+            app.setTarget(k, 'rcsSeed', randi(1e6));
         end
 
         function newNoise(app)
@@ -269,12 +272,6 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         function onControl(app, key, v, ~)
             if isfield(app.Spec, key) && app.Spec.(key).target > 0      % target k's field
                 app.setTarget(app.Spec.(key).target, app.Spec.(key).name, v);
-                return
-            end
-            if any(strcmp(key, {'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps'}))
-                % the extents of interest shape the unfolded map: show it
-                if ~strcmp(app.ActiveView, 'scene'), app.showView('scene'); end
-                app.setParams(struct(key, v, 'mapFold', 'unfolded'));
                 return
             end
             if strcmp(key, 'lambda'), app.setParam('fc_hz', 299792458 / v); else, app.setParam(key, v); end
@@ -1016,13 +1013,13 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                     'CPI centre: R %.3f %s, Ṙ %+.2f m/s, R̈ %+.2f m/s²\n', ...
                     'f_d %+.1f Hz → folded %+.2f Hz (%+d PRF), Ṙ fold %+.2f m/s\n', ...
                     'Range folds %d time(s); %.0f %% of the echo eclipsed\n', ...
-                    'SNR per channel per pulse %.2f dB (Swerling %.2f)\n', ...
+                    'SNR per channel per pulse %.2f dB (Swerling %d, factor %.2f)\n', ...
                     'Peak %.2f dB (on-bin %.2f); errors %+.1f m, %+.3f m/s\n', ...
                     'Heading (nose) %.1f°, track %.1f°, crab %+.1f°'], ...
                     cfg.sim.t0_s, kin0.R_m(1)/du, U, kin0.Rdot_mps(1), kin0.az_deg(1), kin0.el_deg(1), ...
                     t.R_c_m/du, U, t.Rdot_c_mps, t.Rddot_c_mps2, ...
                     t.fd_c_hz, t.fd_fold_hz, t.dopAmb, t.Rdot_fold_mps, t.rangeAmb, 100*t.eclFrac, ...
-                    t.snrCh_c_db, t.swFactor, m.peak_db, m.expected_db, m.errR_m, m.errRdot_mps, ...
+                    t.snrCh_c_db, cfg.tgt(k).swerling, t.swFactor, m.peak_db, m.expected_db, m.errR_m, m.errRdot_mps, ...
                     hk, trk, mod(hk - trk + 180, 360) - 180);
             end
         end
@@ -1088,14 +1085,11 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             G = app.addSection('Simulation', true, 'scene');
             app.addCheck(G, 'pcOn', 'Pulse compression (fast time)');
             app.addCheck(G, 'dfOn', 'Doppler filtering (slow time)');
-            app.addDropdown(G, 'swerling', 'Swerling model', {'0 (nonfluctuating)', '1', '2', '3', '4'}, {0, 1, 2, 3, 4});
-            gr = app.addRowGrid(G, {'1x', '1x'});
-            uibutton(gr, 'Text', 'Randomize RCS draw', 'ButtonPushedFcn', @(~, ~) app.randomizeRcs(), ...
-                'Tooltip', 'New Swerling fluctuation draw (one per CPI); the noise stays the same');
-            app.C.newNoiseBtn = uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
-                'Tooltip', 'New receiver-noise realization');
             app.addCheck(G, 'eclipseOn', 'Eclipsing: receiver off while transmitting');
             app.addCheck(G, 'fastTimeDop', 'Doppler shift within each pulse (range-Doppler coupling)');
+            gr = app.addRowGrid(G, {'1x', '1x'});
+            app.C.newNoiseBtn = uibutton(gr, 'Text', 'New noise', 'ButtonPushedFcn', @(~, ~) app.newNoise(), ...
+                'Tooltip', 'New receiver-noise realization');
 
             % ---------------- left 2: Antenna
             G = app.addSection('Antenna', false, 'antenna');
@@ -1409,6 +1403,11 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.addSlider(g, 'aN_mps2', 'Acceleration North (m/s²)', tg(acc));
             app.addSlider(g, 'aU_mps2', 'Acceleration Up (m/s²)', tg(acc));
             app.addSlider(g, 'rcs_dbsm', 'RCS (dBsm)', tg(struct('fmt', '%.1f', 'lim', [-20 50])));
+            app.addDropdown(g, 'swerling', 'Swerling model', {'0 (nonfluctuating)', '1', '2', '3', '4'}, {0, 1, 2, 3, 4}, ...
+                struct('target', k));
+            gr = app.addRowGrid(g, {'1x'});
+            uibutton(gr, 'Text', 'Randomize RCS draw', 'ButtonPushedFcn', @(~, ~) app.randomizeRcs(k), ...
+                'Tooltip', 'New Swerling fluctuation draw for this target (one per CPI); noise and other targets unchanged');
             app.RoTgt{k} = app.addReadout(g, 7);
             app.TgtSub(k) = sub;
         end

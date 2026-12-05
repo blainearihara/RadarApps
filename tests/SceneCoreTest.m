@@ -130,7 +130,7 @@ classdef SceneCoreTest < matlab.unittest.TestCase
                 tc.verifyEqual(mean(F), 1, 'AbsTol', 0.015);
                 if model == 0, tc.verifyEqual(var(F), 0); else, tc.verifyEqual(var(F), 1, 'AbsTol', 0.05); end
             end
-            p = core.doppler.defaultParams();  p.swerling = 2;
+            p = core.doppler.defaultParams();  p.targets(1).swerling = 2;
             cfg = core.doppler.config(p);
             [~, gen] = core.scene.dataCube(cfg, core.scene.trajectory(cfg));
             d = gen.snrCh_db - gen.snrCh0_db;
