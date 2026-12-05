@@ -20,5 +20,9 @@ tags: [environment, git]
   copy to a **new** file name before each commit, then check the device copy.
 - iCloud "cloud-only" files can't be read from the shell (`Resource deadlock avoided`, or a 0-byte
   copy). Staging them downloads them; then the shell can copy them.
+  This hits git too: after a few idle days `.git/logs/HEAD` and `.git/logs/refs/heads/main` were
+  evicted and `git commit` failed with "unable to append to '.git/logs/HEAD': Resource deadlock
+  avoided" (2026-12-05). Fix: `device_stage_files` on both files (hydrates them), remove the
+  leftover `.lock` files, commit again.
 - `.gitignore`: `out/`, `scripts/out/`, `*.asv`, `*.mat`, `.DS_Store`, `ref/*` except
   `WaveformGenerator.m`, `.obsidian/`.
