@@ -111,3 +111,20 @@ Continues [[doppler-filter-revisions]] (rounds 1-5). App page: [[doppler-filter-
   (Claude's own round-4 choice, same reason): editing an extent of interest no longer jumps to the
   scene view and the Unfolded map.
 
+## Twelfth round (Blaine, 2026-12-05)
+- **Distance unit default nmi** (was km). The smoke tests switch to km in their setup; a16 checks
+  the default.
+- **Data tips on the scenario markers:** position in the distance unit; ownship speed, heading,
+  pitch, |a|; each target range, range rate, range acceleration, |a|, its Swerling model and
+  draw, SNR per channel per pulse (with the draw), expected SNR after PC + Doppler per channel, and
+  the beamformed single-CPI SNR (with the draw).
+- **Labels with "(%)"** (duty cycle, failed elements) lost their end: the slider label went through
+  `sprintf`, which ate "%)". Now plain `strrep` for the distance unit. Also no "-0.0" tick labels.
+- **Noise floor at 0 dB on the map and cuts.** Why it sat near +5 dB: the map combines channels by
+  the maximum, and the median of the max of N_c unit-power noise cells is −ln(1 − 0.5^(1/N_c)) =
+  +4.91 dB for 15 channels (measured +4.68 dB). Mean over channels sits at −0.1 dB, one channel at
+  −1.6 dB. As Blaine proposed, the displayed map and cuts are divided by the median noise cell
+  (data median outside the eclipsed samples; without noise, the theoretical median for the view),
+  so 0 dB = the median noise cell (a16: range-cut median +0.04 dB). Axis labels say "dB re the median
+  noise cell"; the map title gives the offset. Read-outs and measurements keep per-channel SNR.
+

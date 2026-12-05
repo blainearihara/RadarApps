@@ -18,7 +18,7 @@ C = {
 'chanView'     ''      'max'        []     []     []    {'max','mean','channel'} 'display' 'Blaine 2026-11-28' 'Map from the channels: max over channels, mean power, or one channel'
 'chanSel'      ''      1            1      256    1     {}  'display'  'spec' 'Channel shown when chanView = channel'
 'patternStep_deg' 'deg' 2          0.5    10     0.5   {}  'display'  'APE gridStep_deg' 'Angle step of the 3-D pattern grids (resolution vs speed)'
-'distUnit'     ''      'km'         []     []     []    {'km','nmi'} 'display' 'user' 'Unit of displayed distances'
+'distUnit'     ''      'nmi'        []     []     []    {'km','nmi'} 'display' 'Blaine 2026-12-05 (was km)' 'Unit of displayed distances'
 'plotDim'      ''      '3D'         []     []     []    {'2D','3D'} 'display' 'Blaine 2026-11-29' 'Plot dimension for every plot that has both: datacube image/surface, array geometry, element and array patterns (3D or az/el cuts)'
 'plotScale'    ''      'dB'         []     []     []    {'dB','linear'} 'display' 'Blaine 2026-11-29' 'Plot scale for every power/gain plot: dB or linear'
 };

@@ -178,3 +178,8 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Split the revisions page ([[doppler-filter-revisions-2]] holds rounds 6+).
 - Tests: a15 new, a05/a10/t08 adjusted; scene/Doppler core 30/30, Doppler smoke 15/15; checkcode 0.
 
+## [2026-12-05] session | App 4 round 12: nmi default, marker data tips, noise floor at 0 dB
+- nmi default; data tips on scenario markers; "(%)" labels fixed (sprintf ate them).
+- Map and cuts normalized to the median noise cell (max over 15 channels was +4.9 dB).
+- Test a16; Doppler smoke 16/16; checkcode 0.
+

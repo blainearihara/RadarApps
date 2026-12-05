@@ -167,6 +167,25 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             app.redraw(4);
         end
 
+        function nr = noiseFloor(app)
+            % Display reference (linear): the median noise cell of the channel-combined map, so
+            % the map and cuts show the noise floor at 0 dB (Blaine 2026-12-05). With noise: the
+            % median over the range samples outside the eclipse. Without noise: the median the
+            % unit-power noise would have for this view (max of N_c, mean of N_c, one channel).
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  Nc = cfg.ant.numChan;
+            if cfg.sim.noiseOn
+                rows = (1:w.N_PRI).' > w.N_T * cfg.sim.eclipseOn;
+                nr = median(c.P(rows, :), 'all');
+            else
+                switch cfg.sp.chanView
+                    case 'max',  nr = -log(1 - 0.5^(1/Nc));            % median of the max of N_c Exp(1)
+                    case 'mean', nr = gammaincinv(0.5, Nc) / Nc;      % median of the mean of N_c Exp(1)
+                    otherwise,   nr = log(2);                         % median of one Exp(1)
+                end
+            end
+            nr = max(nr, realmin);
+        end
+
         function r = result(app)
             r = app.Cache;
         end
@@ -404,6 +423,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                     'CData', (1 - f) .* light + f .* col);
                 set(H.cpi(o), 'XData', cp(:,1), 'YData', cp(:,2), 'ZData', cp(:,3));
                 set(H.mk(o), 'XData', p1(1), 'YData', p1(2), 'ZData', p1(3));
+                app.markerTip(o, p1, v1, obj);
                 sp = norm(v1);  u = v1 / max(sp, eps) * arrow * (sp > 1e-3);
                 set(H.vel(o), 'XData', p1(1), 'YData', p1(2), 'ZData', p1(3), 'UData', u(1), 'VData', u(2), 'WData', u(3));
                 [hh, pp] = core.scene.attitude(obj, v1);            % heading (nose): dashed arrow
@@ -436,6 +456,33 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             ui.SignalChainAppBase.sset(ax.YLabel, 'String', sprintf('North (%s)', U));
             ui.SignalChainAppBase.sset(ax.ZLabel, 'String', sprintf('Up (%s)', U));
             ui.SignalChainAppBase.sset(H.sceneTxt, 'String', sprintf('t_0 = %.1f s (CPI start); tracks drawn from t = 0', t0));
+        end
+
+        function markerTip(app, o, p1, v1, obj)
+            % Data tip of a scenario marker (Blaine 2026-12-05): position, and for a target its
+            % range, range rate, range acceleration, acceleration and SNR with its Swerling draw.
+            c = app.Cache;  cfg = c.cfg;  U = app.DistName;  du = app.DistU;
+            r = [dataTipTextRow(sprintf('East (%s)', U), p1(1), '%.2f'), dataTipTextRow(sprintf('North (%s)', U), p1(2), '%.2f'), ...
+                 dataTipTextRow(sprintf('Up (%s)', U), p1(3), '%.2f')];
+            [hh, pp] = core.scene.attitude(obj, v1);
+            if o == 1
+                nm = 'Ownship';
+                r = [r, dataTipTextRow('Speed (m/s)', norm(v1), '%.1f'), dataTipTextRow('Heading θ (°)', hh, '%.1f'), ...
+                     dataTipTextRow('Pitch φ (°)', pp, '%.1f'), dataTipTextRow('Acceleration |a| (m/s²)', norm(obj.acc0), '%.2f')];
+            else
+                k = o - 1;  kin = c.sc.tgt(k).kin;  t = c.truth(k);  m = c.meas(k);
+                bf = core.doppler.cpiSnr(cfg, t.R_c_m, t.az_c_deg, t.el_c_deg, obj.rcs_dbsm) + 10*log10(t.swFactor);
+                nm = sprintf('Target %d', k);
+                r = [r, dataTipTextRow(sprintf('Range (%s)', U), kin.R_m(1)/du, '%.3f'), ...
+                     dataTipTextRow('Range rate (m/s, + opening)', kin.Rdot_mps(1), '%+.2f'), ...
+                     dataTipTextRow('Range acceleration (m/s²)', kin.Rddot_mps2(1), '%+.2f'), ...
+                     dataTipTextRow('Acceleration |a| (m/s²)', norm(obj.acc0), '%.2f'), ...
+                     dataTipTextRow(sprintf('Swerling %d draw (factor)', obj.swerling), t.swFactor, '%.3f'), ...
+                     dataTipTextRow('SNR per channel per pulse (dB)', t.snrCh_c_db, '%.2f'), ...
+                     dataTipTextRow('SNR after PC + Doppler, per channel (dB)', m.expected_db, '%.2f'), ...
+                     dataTipTextRow('SNR beamformed, one CPI (dB)', bf, '%.2f')];
+            end
+            app.H.mk(o).DataTipTemplate.DataTipRows = [dataTipTextRow('', {nm}), r];
         end
 
         function pb = drawPattern(app)
@@ -496,15 +543,17 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.DistU;
             lin = strcmp(app.P.plotScale, 'linear');  is3 = strcmp(app.P.plotDim, '3D');
             unf = strcmp(app.P.mapFold, 'unfolded');  u = sp.unf;  U = app.DistName;
-            Pdb = 10*log10(max(c.P, 1e-30));                      % [range sample x Doppler bin]
-            if lin, V = c.P; else, V = Pdb; end
+            nr = app.noiseFloor();  nrdb = 10*log10(nr);          % 0 dB = the median noise cell
+            Pn = c.P / nr;
+            Pdb = 10*log10(max(Pn, 1e-30));                      % [range sample x Doppler bin]
+            if lin, V = Pn; else, V = Pdb; end
             if lin
-                lo = 0;  hi = ui.SignalChainAppBase.niceUp(max(V(:)));  zlab = 'Power (linear, noise = 1)';
+                lo = 0;  hi = ui.SignalChainAppBase.niceUp(max(V(:)));  zlab = 'Power (linear, median noise = 1)';
             else
                 pk = max(Pdb(:));  if pk < -200, pk = 0; end          % no noise and no echo
                 lo = max(5 * floor((median(Pdb(:)) - 3) / 5), 5 * floor((pk - 60) / 5));   % noise-free: peak - 60
                 hi = 5 * ceil((max(pk, lo + 15) + 1) / 5);
-                zlab = 'dB (noise power = 0 dB per channel)';
+                zlab = 'dB re the median noise cell';
             end
             app.holdCLim(H.map, 'map', lo, hi);
             cl = H.map.CLim;  lo = cl(1);  hi = cl(2);
@@ -595,7 +644,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                     yt = t.R_fold_m;  if sp.dfOn, xt = t.Rdot_fold_mps; else, xt = (w.N-1)/2; end
                 end
                 if sp.dfOn, xm = m.Rdot_mps; else, xm = (w.N-1)/2; end
-                if lin, pk = 10^(m.peak_db/10); else, pk = m.peak_db; end
+                if lin, pk = 10^((m.peak_db - nrdb)/10); else, pk = m.peak_db - nrdb; end
                 zk = is3 * (max(pk, lo) + 0.03 * (hi - lo));
                 wd = 2 + (k == app.Sel);                              % white halo as before
                 set(H.truHalo(k), 'XData', xt, 'YData', yt/du, 'ZData', zk, 'LineWidth', wd + 2);
@@ -617,8 +666,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             ui.SignalChainAppBase.sset(H.map.XLabel, 'String', xlab);
             ui.SignalChainAppBase.sset(H.map.YLabel, 'String', sprintf('Range (%s)', U));
             onoff = {'off', 'on'};
-            ui.SignalChainAppBase.sset(H.map.Title, 'String', sprintf('%s over %d channels   |   pulse compression %s, Doppler filtering %s', ...
-                upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}));
+            ui.SignalChainAppBase.sset(H.map.Title, 'String', {sprintf('%s over %d channels   |   pulse compression %s, Doppler filtering %s', ...
+                upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}), ...
+                sprintf('0 dB = median noise cell (%+.1f dB re the noise per channel)', nrdb)});
         end
 
         function drawCuts(app)
@@ -629,8 +679,9 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % interval edges dashed and each interval labelled by its fold (Blaine 2026-12-01).
             c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.DistU;  U = app.DistName;
             lin = strcmp(app.P.plotScale, 'linear');  unf = strcmp(app.P.cutFold, 'unfolded');  u = sp.unf;
-            if lin, V = c.P; ylab = 'Power (linear, noise = 1)'; nf = 1;
-            else, V = 10*log10(max(c.P, 1e-30)); ylab = 'dB (noise = 0 dB)'; nf = 0; end
+            Pn = c.P / app.noiseFloor();                         % 0 dB = the median noise cell
+            if lin, V = Pn; ylab = 'Power (linear, median noise = 1)'; nf = 1;
+            else, V = 10*log10(max(Pn, 1e-30)); ylab = 'dB re median noise'; nf = 0; end
             if app.Sel > 0
                 m = c.meas(app.Sel);  t = c.truth(app.Sel);  row = m.peakRow;  col = m.peakCol;
                 lbl = sprintf('Target %d', app.Sel);
@@ -1124,7 +1175,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 @(v) app.onControl('lambda', v, false), 'λ = c / f_c; type a wavelength to set f_c');
             app.addSlider(G, 'prf_hz', 'PRF (Hz)', struct('fmt', '%.0f', 'lim', [200 5000]));
             app.addSlider(G, 'cpi_s', 'CPI (ms): sets the number of pulses N', struct('scale', 1e-3, 'fmt', '%.0f', 'lim', [5 1000]));
-            app.addSlider(G, 'duty', 'Duty cycle (%): pulse width T = duty x PRI', struct('scale', 0.01, 'fmt', '%.0f', 'lim', [1 40]));
+            app.addSlider(G, 'duty', 'Duty cycle (%): pulse width T = duty × PRI', struct('scale', 0.01, 'fmt', '%.0f', 'lim', [1 40]));
             app.addSlider(G, 'bw_hz', 'Bandwidth B (MHz)', struct('scale', 1e6, 'fmt', '%.2f', 'lim', [0.05 20]));
             app.addSlider(G, 'osf', 'Oversampling f_s / B', struct('fmt', '%.0f'));
             app.addDropdown(G, 'modulation', 'Modulation', {'Rectangular', 'LFM', 'Tangent NLFM', 'Phase code'}, ch('modulation'));

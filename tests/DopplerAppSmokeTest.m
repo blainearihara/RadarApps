@@ -18,6 +18,7 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
         function build(tc)
             tc.App = DopplerFilterExplorer('Visible', 'off');
             tc.addTeardown(@() tc.App.close());
+            tc.App.setParam('distUnit', 'km');          % tests read km; the default nmi is checked in a16
         end
     end
 
@@ -127,7 +128,7 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(a.Timing.level, 4);
             tc.verifyTrue(strcmp(H.surf.Visible, 'on') && strcmp(H.img.Visible, 'off'));
             tc.verifyLessThanOrEqual(size(H.surf.ZData), [400 256]);
-            tc.verifyEqual(max(H.surf.ZData(:)), max(10*log10(r.P(:))), 'AbsTol', 1e-9);   % max pooling keeps the peak
+            tc.verifyEqual(max(H.surf.ZData(:)), max(10*log10(r.P(:) / a.noiseFloor())), 'AbsTol', 1e-9);   % max pooling keeps the peak
             root = fileparts(fileparts(mfilename('fullpath')));
             a.snapshot(fullfile(root, 'out', 'doppler_map3d.png'));
             a.showFigures('waveform');
@@ -434,6 +435,36 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(a.P.mapFold, 'folded');
             fprintf('a15 Swerling factors: target 1 (model 3) %.3f, target 2 (model 1) %.3f\n', ...
                 a.result().truth(1).swFactor, a.result().truth(2).swFactor);
+        end
+
+        function a16_defaultsTipsLabelsAndNoiseFloor(tc)
+            b = DopplerFilterExplorer('Visible', 'off');
+            tc.addTeardown(@() b.close());
+            tc.verifyEqual(b.P.distUnit, 'nmi');                         % default unit
+            tc.verifyEqual(b.C.distGroup.SelectedObject.Text, 'nmi');
+            tc.verifyEqual(b.Spec.duty.lbl.Text, 'Duty cycle (%): pulse width T = duty × PRI');
+            tc.verifyEqual(b.Spec.failPct.lbl.Text, 'Failed elements (%)');
+            % data tips on the scenario markers
+            rows = b.H.mk(2).DataTipTemplate.DataTipRows;
+            lab = {rows.Label};
+            tc.verifyTrue(any(strcmp(lab, 'Range (nmi)')));
+            tc.verifyTrue(any(strcmp(lab, 'Range rate (m/s, + opening)')));
+            tc.verifyTrue(any(contains(lab, 'SNR')));
+            k = b.result().sc.tgt(1).kin;
+            tc.verifyEqual(rows(strcmp(lab, 'Range (nmi)')).Value, k.R_m(1) / 1852, 'AbsTol', 1e-9);
+            tc.verifyTrue(any(strcmp({b.H.mk(1).DataTipTemplate.DataTipRows.Label}, 'Speed (m/s)')));
+            % noise floor at 0 dB in the map and the cuts (max over channels: raw median ~ +4.9 dB)
+            r = b.result();  w = r.cfg.wave;
+            rows = (1:w.N_PRI).' > w.N_T;
+            raw = 10*log10(median(r.P(rows, :), 'all'));
+            nf = 10*log10(median(10.^(b.H.rcLine.YData(rows) / 10)));
+            tc.verifyEqual(nf, 0, 'AbsTol', 1.5);                        % one range cut: median near 0 dB
+            Z = b.H.surf.ZData;
+            tc.verifyLessThan(abs(median(Z(:))), 3);                      % map (3-D, max-pooled) near 0 dB too
+            b.setParam('noiseOn', false);                                % no noise: the median it would have
+            tc.verifyEqual(b.noiseFloor(), -log(1 - 0.5^(1/r.cfg.ant.numChan)), 'RelTol', 1e-12);
+            fprintf('a16 raw noise median %+.2f dB (max over %d channels; theory %+.2f dB) -> range-cut median %+.2f dB\n', ...
+                raw, r.cfg.ant.numChan, 10*log10(-log(1 - 0.5^(1/r.cfg.ant.numChan))), nf);
         end
     end
 end

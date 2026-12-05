@@ -206,7 +206,7 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
             if ~isfield(o, 'step'), o.step = s.step / o.scale; end
             if isempty(o.tip), o.tip = s.desc; end
             r = ui.SignalChainAppBase.nextRows(G, {16, 38});
-            lb = uilabel(G, 'Text', sprintf(strrep(label, '%s', app.DistName)), 'FontSize', 11, 'Tooltip', o.tip);
+            lb = uilabel(G, 'Text', strrep(label, '%s', app.DistName), 'FontSize', 11, 'Tooltip', o.tip);   % no sprintf: '(%)' labels
             lb.Layout.Row = r;  lb.Layout.Column = [1 3];
             sl = uislider(G, 'Limits', o.lim, 'MajorTicks', o.lim, 'MinorTicks', [], ...
                 'MajorTickLabels', {sprintf(o.fmt, o.lim(1)), sprintf(o.fmt, o.lim(2))}, ...
@@ -377,7 +377,7 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
             s = app.Spec.(key);  du = app.DistU;
             st = ui.SignalChainAppBase.niceStep(s.siStep / du);
             s.scale = du;  s.step = st;  s.box = s.siBox / du;
-            s.lim = round([ceil(s.siLim(1) / du / st - 1e-9), floor(s.siLim(2) / du / st + 1e-9)] * st, 10);
+            s.lim = round([ceil(s.siLim(1) / du / st - 1e-9), floor(s.siLim(2) / du / st + 1e-9)] * st, 10) + 0;   % + 0: no '-0.0' tick label
             set(s.sl, 'Limits', s.lim, 'MajorTicks', s.lim, ...
                 'MajorTickLabels', {sprintf(s.fmt, s.lim(1)), sprintf(s.fmt, s.lim(2))});
             if isprop(s.sl, 'Step'), s.sl.Step = s.step; end
