@@ -128,3 +128,11 @@ Continues [[doppler-filter-revisions]] (rounds 1-5). App page: [[doppler-filter-
   so 0 dB = the median noise cell (a16: range-cut median +0.04 dB). Axis labels say "dB re the median
   noise cell"; the map title gives the offset. Read-outs and measurements keep per-channel SNR.
 
+## Thirteenth round (Blaine, 2026-12-05)
+- **Main figures: Scene | Array | Pulse | RDM**, each view full width: the scenario and the
+  processed datacube (range-Doppler map) are separate views now (`ui.SignalChainAppBase.buildFrame`
+  makes views 'scene' and 'rdm'); "Antenna" is labelled Array (view name still 'antenna').
+- **Rescale plots and Reset all buttons removed** (not used); `rescalePlots()` stays in the API.
+- **Combine-over-channel default Mean** (was Max): the default target now shows ~9.6 dB over a
+  0 dB floor (a01), and the noise offset to normalize is −0.3 dB.
+

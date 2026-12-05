@@ -15,7 +15,7 @@ C = {
 'mapFold'      ''      'folded'     []     []     []    {'folded','unfolded'} 'display' 'Blaine 2026-11-29' 'Datacube map: folded (one unambiguous interval) or unfolded (tiled over the extents of interest)'
 'patOverlay'   ''      'on'         []     []     []    {'on','off'} 'display' 'Blaine 2026-11-30' 'Draw the 0 dB SNR antenna pattern on the scenario'
 'patAlpha'     ''      0.06         0      1      0.01  {}  'display'  'Blaine 2026-11-30 (very translucent)' 'Opacity of the antenna-pattern overlay'
-'chanView'     ''      'max'        []     []     []    {'max','mean','channel'} 'display' 'Blaine 2026-11-28' 'Map from the channels: max over channels, mean power, or one channel'
+'chanView'     ''      'mean'       []     []     []    {'max','mean','channel'} 'display' 'Blaine 2026-12-05: mean (was max)' 'Map from the channels: max over channels, mean power, or one channel'
 'chanSel'      ''      1            1      256    1     {}  'display'  'spec' 'Channel shown when chanView = channel'
 'patternStep_deg' 'deg' 2          0.5    10     0.5   {}  'display'  'APE gridStep_deg' 'Angle step of the 3-D pattern grids (resolution vs speed)'
 'distUnit'     ''      'nmi'        []     []     []    {'km','nmi'} 'display' 'Blaine 2026-12-05 (was km)' 'Unit of displayed distances'

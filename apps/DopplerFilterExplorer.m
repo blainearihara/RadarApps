@@ -11,25 +11,24 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     %   filtering (slow time) can each be switched off to see what the other one does.
     %
     %   Layout (ui.SignalChainAppBase)
-    %     top      scene time t0, stage switches, max / mean over channels, plot dimension
-    %              (2D / 3D), plot scale (dB / linear) and distance unit (km / nmi) for every
-    %              plot that has them, main-figure selector, update time, Rescale plots, Reset
+    %     top      scene time t0, main figures (Scene | Array | Pulse | RDM), combine over
+    %              channels (max / mean), plot dimension (2D / 3D), plot scale (dB / linear),
+    %              distance unit (km / nmi), white Gaussian noise on / off, update time
     %     left     Simulation | Antenna | Waveform | Signal processing | Kinematics (sub-panels:
-    %              Ownship, Target 1, Target 2, ...); opening a section shows its figures:
-    %              Simulation and Kinematics -> scene and datacube, Waveform and Signal
-    %              processing -> the pulse, Antenna -> antenna figures
-    %     main     scene: scenario (3-D ENU) | range-rate x range map (dB, noise = 0 dB)
-    %              pulse: s(t), f(t), spectrum, tapers;  antenna: tabs Array geometry |
-    %              Element pattern | Sine space (u-v) | Array pattern, beside the gains along azimuth
+    %              Ownship, Target 1, Target 2, ...); panels do not switch the figures
+    %     main     one view at a time, full width: scene = scenario (3-D ENU) | rdm = range-rate x
+    %              range map (0 dB = median noise cell) | pulse = single PRI, single CPI tabs |
+    %              antenna = tabs Array geometry | Element pattern | Sine space (u-v) | Array
+    %              pattern, beside the gains along azimuth
     %     bottom   tabs: range cut (matched-filter response) | Doppler cut (filter response)
-    %   Axis limits are held while sliders move (they only grow); Rescale plots fits them again.
+    %   Axis limits are held while sliders move (they only grow); app.rescalePlots() fits them again.
     %
     %   Public API (besides setParam / setParams / snapshot / close):
     %     app.setTarget(k, name, value)   one field of target k (core.scene.targetSchema), or
     %                                     'posE_m' / 'posN_m' / 'posU_m' (ENU at t = 0, linked)
     %     app.addTarget()                 a copy of the selected target, 5 km beyond it
     %     app.removeTarget(k)             app.selectTarget(k)
-    %     app.showFigures(v)              'scene' | 'waveform' | 'antenna'
+    %     app.showFigures(v)              'scene' | 'antenna' | 'waveform' | 'rdm'
     %     app.showTab(name)               'range' | 'doppler' | 'geometry' | 'element' | 'uv' | 'array'
     %     app.randomizeRcs(k)  app.newNoise()   app.randomizeFailures()   app.rescalePlots()
 %     app.alignVelocity(k)            velocity onto the heading (k = 0 ownship, k >= 1 target k)
@@ -1096,15 +1095,16 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % ---------------- top bar
             T = app.L.top;
             T.RowHeight = {'1x'};
-            T.ColumnWidth = {290, 236, 140, 118, 128, 118, 160, '1x', 100};   % Main figures left of the toggles (Blaine 2026-12-01)
+            T.ColumnWidth = {290, 286, 140, 118, 128, 118, 160, '1x'};   % Main figures left of the toggles (Blaine 2026-12-01)
             T.ColumnSpacing = 10;
             g = DopplerFilterExplorer.cell3(T);
             app.addSlider(g, 't0_s', 'Scene time t_0: the CPI starts here (s)', struct('fmt', '%.1f'));
             app.C.figGroup = DopplerFilterExplorer.toggles(T, 'Main figures', ...
-                {'Scene', 'Antenna', 'Pulse'}, {'scene', 'antenna', 'waveform'}, [72 76 72], ...
-                {'Scenario and processed datacube (Simulation, Kinematics panels)', ...
+                {'Scene', 'Array', 'Pulse', 'RDM'}, {'scene', 'antenna', 'waveform', 'rdm'}, [66 62 62 62], ...
+                {'Scenario: ownship, targets, beam and antenna pattern (Simulation, Kinematics panels)', ...
                  'Array geometry and patterns (Antenna panel)', ...
-                 'Single PRI and single CPI: pulse, modulation, spectrum, tapers, pulse train (Waveform, Signal processing panels)'}, ...
+                 'Single PRI and single CPI: pulse, modulation, spectrum, tapers, pulse train (Waveform, Signal processing panels)', ...
+                 'Processed datacube: the range-Doppler map, folded or unfolded'}, ...
                 @(v) app.showView(v));
             app.C.viewGroup = DopplerFilterExplorer.toggles(T, 'Combine-over-channel', ...
                 {'Max', 'Mean'}, {'max', 'mean'}, [60 60], ...
@@ -1126,11 +1126,6 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                  'Echoes only: every stage (cube, pulse compression, Doppler filtering) without noise'}, ...
                 @(v) app.onControl('noiseOn', strcmp(v, 'on'), false));
             app.C.status = uilabel(T, 'Text', '', 'FontSize', 10, 'FontColor', [0.35 0.35 0.35], 'WordWrap', 'on');
-            gb = uigridlayout(T, [2 1], 'Padding', [0 0 0 0], 'RowSpacing', 4);
-            uibutton(gb, 'Text', 'Rescale plots', 'ButtonPushedFcn', @(~, ~) app.rescalePlots(), ...
-                'Tooltip', 'Axis scales are held while sliders move (they only grow); this fits them to the current data');
-            uibutton(gb, 'Text', 'Reset all', 'ButtonPushedFcn', @(~, ~) app.onReset(), ...
-                'Tooltip', 'Back to the default scenario (GetParams look 1, narwal_acc geometry)');
 
             % ---------------- left 1: Simulation
             G = app.addSection('Simulation', true, 'scene');
@@ -1473,10 +1468,6 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 'FontColor', [0.35 0.35 0.35]);
         end
 
-        function onReset(app)
-            app.Sel = 1;
-            app.applyParams(core.doppler.defaultParams(), {'all'});
-        end
     end
 
     methods (Static, Access = private)

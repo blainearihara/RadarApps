@@ -258,7 +258,7 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             C = a.C;
             tc.verifyEqual(C.viewGroup.Title, 'Combine-over-channel');
             tc.verifyEqual({C.viewGroup.Children.Text}, {'Mean', 'Max'});
-            tc.verifyEqual(flip({C.figGroup.Children.Text}), {'Scene', 'Antenna', 'Pulse'});     % left to right
+            tc.verifyEqual(flip({C.figGroup.Children.Text}), {'Scene', 'Array', 'Pulse', 'RDM'});     % left to right
             tc.verifyLessThan(C.figGroup.Layout.Column, C.viewGroup.Layout.Column);
             tc.verifyEqual(C.noiseGroup.Title, 'White Gaussian');
             tc.verifyEqual(C.noiseGroup.SelectedObject.Text, 'Noise');
@@ -441,6 +441,14 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             b = DopplerFilterExplorer('Visible', 'off');
             tc.addTeardown(@() b.close());
             tc.verifyEqual(b.P.distUnit, 'nmi');                         % default unit
+            tc.verifyEqual(b.P.chanView, 'mean');                        % default: mean over channels
+            tc.verifyEmpty(findall(b.Figure, 'Type', 'uibutton', 'Text', 'Reset all'));
+            tc.verifyEmpty(findall(b.Figure, 'Type', 'uibutton', 'Text', 'Rescale plots'));
+            b.showFigures('rdm');                                        % the map has its own view
+            tc.verifyEqual(b.L.views.rdm.Visible, matlab.lang.OnOffSwitchState.on);
+            tc.verifyEqual(b.L.views.scene.Visible, matlab.lang.OnOffSwitchState.off);
+            b.showFigures('scene');
+            b.setParam('chanView', 'max');                               % the noise-floor check below is for max
             tc.verifyEqual(b.C.distGroup.SelectedObject.Text, 'nmi');
             tc.verifyEqual(b.Spec.duty.lbl.Text, 'Duty cycle (%): pulse width T = duty × PRI');
             tc.verifyEqual(b.Spec.failPct.lbl.Text, 'Failed elements (%)');

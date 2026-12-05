@@ -183,3 +183,8 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Map and cuts normalized to the median noise cell (max over 15 channels was +4.9 dB).
 - Test a16; Doppler smoke 16/16; checkcode 0.
 
+## [2026-12-05] session | App 4 round 13: Scene / Array / Pulse / RDM views, Mean default
+- Scenario and range-Doppler map are separate full-width views; Antenna renamed Array.
+- Rescale plots and Reset all buttons removed; Combine-over-channel defaults to Mean.
+- Doppler smoke 16/16; checkcode 0.
+

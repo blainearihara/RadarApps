@@ -13,8 +13,9 @@ it, 2026-11-28). Subclass of [[teaching-app-base]].
 - `buildFrame(title, vis)`: top bar (`L.top`), left accordion (`L.left`, scrollable), scenario
   panel (`L.scene`), map panel (`L.map`), bottom tab group (`L.bottom`).
 - **Views** (2026-11-29): the main row holds several views in one cell, one visible at a time
-  (`addView(name)`, `showView(name)`, hook `onViewShown(name)`). `buildFrame` makes view 'scene'
-  (`L.scene` | `L.map`).
+  (`addView(name)`, `showView(name)`, hook `onViewShown(name)`). `buildFrame` makes views 'scene'
+  (`L.scene`) and 'rdm' (`L.map`), each full width (2026-12-05). Opening a section no longer
+  switches the view (2026-12-05).
 - `addSection(title, expanded, view)`: header button + content grid (label | slider | box); the
   header folds the section; opening it shows its view, and the sections of the visible view are
   highlighted.

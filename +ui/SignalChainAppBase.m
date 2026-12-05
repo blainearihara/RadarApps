@@ -6,7 +6,7 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
     %     | top bar: scene time, stage switches, plot dimension / scale / unit, ... |
     %     +--------------+------------------------------+---------------------------+
     %     | left column  | main figures: one "view" at a time, e.g.                 |
-    %     | (accordion   |   scene: scenario (3-D ENU) | processed datacube map     |
+    %     | (accordion   |   scene: scenario (3-D ENU), or the range-Doppler map    |
     %     |  of panels,  |   or the pulse, or the antenna patterns                  |
     %     |  with sub-   +----------------------------------------------------------+
     %     |  panels)     | tabs: cuts of the data (matched-filter, Doppler, ...)    |
@@ -70,11 +70,10 @@ classdef (Abstract) SignalChainAppBase < ui.TeachingAppBase
             app.L.left.UserData = 0;                      % rows used so far
             R = uigridlayout(B, [2 1], 'RowHeight', {'1.35x', '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', 6);
             app.L.main = uigridlayout(R, [1 1], 'Padding', [0 0 0 0]);
-            M = app.addView('scene');
-            M.ColumnWidth = {'1x', '1.15x'};  M.ColumnSpacing = 6;
+            M = app.addView('scene');                     % each main figure its own view, full width
             app.L.scene = uipanel(M, 'Title', 'Scenario');
-            app.L.map = uipanel(M, 'Title', 'Processed datacube');
             M.Visible = 'on';
+            app.L.map = uipanel(app.addView('rdm'), 'Title', 'Processed datacube (range-Doppler map)');
             app.L.bottom = uitabgroup(R);
         end
 
