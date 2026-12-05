@@ -188,3 +188,10 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Rescale plots and Reset all buttons removed; Combine-over-channel defaults to Mean.
 - Doppler smoke 16/16; checkcode 0.
 
+
+## [2026-12-05] session | App 4 round 14: Beam response tab, Math view
+- Array figure: "Gains along azimuth" is now tab 5 "Beam response" of the one tab group.
+- New Main figure "Math": LaTeX page with parameters, range/Doppler ambiguity and resolution, the
+  selected target's radar equation, PC/DF/BF gains and the SNR budget (see
+  [[doppler-filter-revisions-2]]).
+- Test a17; Doppler smoke 17/17; checkcode 0. The nmi-slider fix still awaits Blaine's check.

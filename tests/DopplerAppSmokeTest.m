@@ -258,7 +258,7 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             C = a.C;
             tc.verifyEqual(C.viewGroup.Title, 'Combine-over-channel');
             tc.verifyEqual({C.viewGroup.Children.Text}, {'Mean', 'Max'});
-            tc.verifyEqual(flip({C.figGroup.Children.Text}), {'Scene', 'Array', 'Pulse', 'RDM'});     % left to right
+            tc.verifyEqual(flip({C.figGroup.Children.Text}), {'Scene', 'Array', 'Pulse', 'RDM', 'Math'});     % left to right
             tc.verifyLessThan(C.figGroup.Layout.Column, C.viewGroup.Layout.Column);
             tc.verifyEqual(C.noiseGroup.Title, 'White Gaussian');
             tc.verifyEqual(C.noiseGroup.SelectedObject.Text, 'Noise');
@@ -473,6 +473,28 @@ classdef DopplerAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(b.noiseFloor(), -log(1 - 0.5^(1/r.cfg.ant.numChan)), 'RelTol', 1e-12);
             fprintf('a16 raw noise median %+.2f dB (max over %d channels; theory %+.2f dB) -> range-cut median %+.2f dB\n', ...
                 raw, r.cfg.ant.numChan, 10*log10(-log(1 - 0.5^(1/r.cfg.ant.numChan))), nf);
+        end
+
+        function a17_beamTabAndMathView(tc)
+            a = tc.App;  H = a.H;
+            tc.verifyEqual({H.antTabs.Children.Title}, {'1. Array geometry', '2. Element pattern', ...
+                '3. Sine space (u-v)', '4. Array pattern', '5. Beam response'});
+            a.showFigures('antenna');  a.showTab('beam');
+            tc.verifyEqual(H.antTabs.SelectedTab, H.tabBeam);
+            tc.verifyGreaterThan(numel(H.aTx.XData), 100);               % gains along azimuth drawn
+            a.showFigures('math');
+            tc.verifyEqual(a.ActiveView, 'math');
+            t1 = {H.math{1}.Text};  t2 = {H.math{2}.Text};
+            w = a.result().cfg.wave;
+            tc.verifyTrue(any(contains(t1, sprintf('%.1f', w.Runamb_m/1e3))));   % R_unamb with its value
+            tc.verifyTrue(any(contains(t2, sprintf('%.2f', a.result().meas.expected_db))));   % SNR budget
+            tc.verifyEqual(H.math{1}(2).Interpreter, 'latex');
+            a.setParam('prf_hz', 1000);                                  % live: the math follows the PRF
+            tc.verifyTrue(any(contains({H.math{1}.Text}, sprintf('%.1f', a.result().cfg.wave.Runamb_m/1e3))));
+            root = fileparts(fileparts(mfilename('fullpath')));
+            a.setParams(struct('prf_hz', w.prf_hz, 'distUnit', 'nmi'));
+            a.snapshot(fullfile(root, 'out', 'doppler_math.png'));
+            a.showFigures('scene');
         end
     end
 end

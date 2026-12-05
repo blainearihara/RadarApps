@@ -49,11 +49,11 @@ toggles, held scales, sub-panels, ENU, antenna features, km/nmi, unfolded map) i
 [[doppler-filter-revisions]] and [[doppler-filter-revisions-2]], with what was asked, what was built and Claude's own choices.
 
 ## Layout (M2, revised 2026-11-29) — [[signal-chain-app-base]]
-- Top bar (round 5): scene time t0, Combine-over-channel Max | Mean, Plot dimension 2D | 3D,
-  Plot scale dB | Linear, Distance unit km | nmi, White Gaussian Noise | No noise, Main figures
-  Scene | Pulse | Antenna, update time, Rescale plots, Reset all.
-- Left accordion: Simulation (pulse compression / Doppler filtering switches, Swerling, Randomize RCS draw, New noise, eclipse /
-  fast-time Doppler, km / nmi) · Antenna (beam azimuth, elements, channels, spacing, power, gain,
+- Top bar (rounds 10-14): scene time t0, Main figures Scene | Array | Pulse | RDM | Math,
+  Combine-over-channel Max | Mean (default Mean), Plot dimension 2D | 3D, Plot scale dB | Linear,
+  Distance unit km | nmi (default nmi), White Gaussian Noise | No noise, update time.
+- Left accordion: Simulation (pulse compression / Doppler filtering switches, eclipse / fast-time Doppler,
+  New noise; Swerling and RCS draw moved to each target in round 11) · Antenna (beam azimuth, elements, channels, spacing, power, gain,
   NF, losses) · Waveform (f_c + λ, PRF, CPI, duty, B, osf, modulation) · Signal processing (tapers,
   Doppler FFT size N / 2^k / 2x / 4x / 8x) · Kinematics (+ Add target; sub-panels Ownship and
   Target k as in round 3). Read-outs under each section. (Round 3: Antenna has subarray ratio,

@@ -28,8 +28,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     %                                     'posE_m' / 'posN_m' / 'posU_m' (ENU at t = 0, linked)
     %     app.addTarget()                 a copy of the selected target, 5 km beyond it
     %     app.removeTarget(k)             app.selectTarget(k)
-    %     app.showFigures(v)              'scene' | 'antenna' | 'waveform' | 'rdm'
-    %     app.showTab(name)               'range' | 'doppler' | 'geometry' | 'element' | 'uv' | 'array'
+    %     app.showFigures(v)              'scene' | 'antenna' | 'waveform' | 'rdm' | 'math'
+    %     app.showTab(name)               'range' | 'doppler' | 'geometry' | 'element' | 'uv' | 'array' | 'beam'
     %     app.randomizeRcs(k)  app.newNoise()   app.randomizeFailures()   app.rescalePlots()
 %     app.alignVelocity(k)            velocity onto the heading (k = 0 ownship, k >= 1 target k)
     %     r = app.result()                the cached stages (cfg, truth, X, Y, Z, P, meas, ...)
@@ -40,7 +40,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
         Nat = struct()          % natural scene box (recomputed when the kinematics change)
         LegN = -1               % number of targets in the scene legend
         Timing = struct('total', 0)
-        Stale = struct('waveform', true, 'antenna', true)
+        Stale = struct('waveform', true, 'antenna', true, 'math', true)
         MapMode = ''            % '2D' or '3D' as currently drawn
         LastLook = ''           % plot dimension + scale + unit the figures were last drawn with
         TgtSub = struct('btn', {}, 'grid', {}, 'parent', {}, 'row', {}, 'title', {}, 'tag', {})
@@ -122,6 +122,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 case 'element',  app.H.antTabs.SelectedTab = app.H.tabElem;
                 case 'uv',       app.H.antTabs.SelectedTab = app.H.tabUV;
                 case 'array',    app.H.antTabs.SelectedTab = app.H.tabArr;
+                case 'beam',     app.H.antTabs.SelectedTab = app.H.tabBeam;
                 otherwise, error('doppler:badParam', 'Unknown tab "%s"', name);
             end
         end
@@ -376,6 +377,7 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 app.Stale.antenna = true;
             end
             app.LastLook = look;
+            app.Stale.math = true;                                  % cheap: redrawn when shown
             if isfield(app.Stale, app.ActiveView) && app.Stale.(app.ActiveView)
                 app.drawView(app.ActiveView);
             end
@@ -385,8 +387,68 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             switch name
                 case 'waveform', app.drawWaveform();
                 case 'antenna',  app.drawAntenna();
+                case 'math',     app.drawMath();
             end
             app.Stale.(name) = false;
+        end
+
+        function drawMath(app)
+            % Math view (Blaine 2026-12-05): parameters, then each result as formula = numbers =
+            % value, in LaTeX; left column range and Doppler, right column SNR and gains.
+            c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  a = cfg.ant;
+            du = app.DistU;  U = ['\ \mathrm{' app.DistName '}'];  C = 299792458;  lam = w.lambda_m;
+            g = @(x) 10*log10(x);
+            L = {'h', 'Parameters'
+                 'm', sprintf('c = 2.998\\times10^{8}\\ \\mathrm{m/s},\\quad f_c = %.0f\\ \\mathrm{MHz},\\quad \\lambda = c/f_c = %.4f\\ \\mathrm{m}', w.fc_hz/1e6, lam)
+                 'm', sprintf('PRF = %.2f\\ \\mathrm{Hz},\\quad PRI = 1/PRF = %.3f\\ \\mathrm{ms}', w.prf_hz, 1e3*w.pri_s)
+                 'm', sprintf('N = %d\\ \\mathrm{pulses},\\quad CPI = N \\cdot PRI = %.1f\\ \\mathrm{ms}', w.N, 1e3*w.cpi_s)
+                 'm', sprintf('T = %.1f\\ \\mu\\mathrm{s},\\quad B = %.2f\\ \\mathrm{MHz},\\quad f_s = %.2f\\ \\mathrm{MHz},\\quad N_T = f_s T = %d', 1e6*w.T_s, w.bw_hz/1e6, w.fs_hz/1e6, w.N_T)
+                 'm', sprintf('N_{el} = %d,\\quad d = %.3f\\ \\mathrm{m} = %.2f\\lambda,\\quad N_{ch} = \\lceil %d/%d \\rceil = %d', a.numElem, a.d_m, a.d_m/lam, a.numElem, a.M, a.numChan)
+                 'h', 'Range'
+                 'm', sprintf('R_{unamb} = \\frac{c}{2\\,PRF} = \\frac{2.998\\times10^{8}}{2 \\times %.2f} = %.1f%s', w.prf_hz, w.Runamb_m/du, U)
+                 'm', sprintf('\\Delta R = \\frac{c}{2B} = \\frac{2.998\\times10^{8}}{2 \\times %.3g\\times10^{6}} = %.1f\\ \\mathrm{m}', w.bw_hz/1e6, C/(2*w.bw_hz))
+                 'm', sprintf('\\delta R_{bin} = \\frac{c}{2 f_s} = %.1f\\ \\mathrm{m},\\quad R_{eclipse} = \\frac{c\\,T}{2} = %.1f%s', w.rngBin_m, w.blank_m/du, U)
+                 'h', 'Doppler'
+                 'm', sprintf('f_d = -\\frac{2\\dot{R}}{\\lambda},\\quad \\pm\\frac{PRF}{2} = \\pm %.1f\\ \\mathrm{Hz} \\quad\\Rightarrow\\quad \\dot{R}_{unamb} = \\pm\\frac{\\lambda\\,PRF}{4} = \\pm %.1f\\ \\mathrm{m/s}', w.prf_hz/2, sp.rdotAmb_mps/2)
+                 'm', sprintf('\\Delta f_d = \\frac{1}{CPI} = \\frac{PRF}{N} = %.2f\\ \\mathrm{Hz},\\quad \\Delta\\dot{R} = \\frac{\\lambda}{2\\,CPI} = %.2f\\ \\mathrm{m/s}', sp.dopRes_hz, sp.rdotRes_mps)
+                 'm', sprintf('\\mathrm{blind\\ speed}\\ \\ v_b = \\frac{\\lambda\\,PRF}{2} = %.1f\\ \\mathrm{m/s},\\quad \\mathrm{FFT\\ bin} = \\frac{PRF}{N_{fft}} = %.2f\\ \\mathrm{Hz}', sp.rdotAmb_mps, w.prf_hz/sp.nfft)};
+            k = app.Sel;
+            if k >= 1 && k <= numel(c.truth)
+                t = c.truth(k);  m = c.meas(k);  tg = cfg.tgt(k);
+                kr = floor(t.R_c_m / w.Runamb_m);
+                L = [L; {'h', sprintf('Target %d folds', k)
+                    'm', sprintf('R = %.2f%s = %d \\times %.1f + %.2f%s', t.R_c_m/du, U, kr, w.Runamb_m/du, t.R_fold_m/du, U)
+                    'm', sprintf('f_d = -\\frac{2 \\times (%.1f)}{%.4f} = %.1f\\ \\mathrm{Hz} = %d \\times %.2f %+.1f\\ \\mathrm{Hz} \\quad\\Rightarrow\\quad \\dot{R} = %+.1f\\ \\mathrm{m/s}', ...
+                        t.Rdot_c_mps, lam, t.fd_c_hz, t.dopAmb, w.prf_hz, t.fd_fold_hz, t.Rdot_fold_mps)}];
+                [Gt, Gr] = core.scene.arrayGains(cfg, t.az_c_deg, t.el_c_deg);
+                Pt = max(nnz(a.alive), 1) * a.Pe_w;
+                Ldb = a.NF_db + a.sysLoss_db + 2 * a.atm_dbpkm * t.R_c_m / 1e3;
+                s1 = t.snrCh_c_db;                                % one channel, one pulse, with the Swerling draw
+                Gpc = g(w.pcGain);  Gdf = g(sp.dfGain);
+                bf = core.doppler.cpiSnr(cfg, t.R_c_m, t.az_c_deg, t.el_c_deg, tg.rcs_dbsm) + g(t.swFactor);
+                Gbf = bf - m.expected_db;
+                Rgt = {'h', sprintf('SNR of Target %d (one channel, one pulse)', k)
+                    'm', 'SNR_1 = \frac{P_t\,G_t\,G_r\,\lambda^2\,\sigma\,T}{(4\pi)^3\,k\,T_0\,R^4\,L}'
+                    'm', sprintf('P_t = %.0f\\ \\mathrm{W},\\quad G_t = %.1f\\ \\mathrm{dBi},\\quad G_r = %.1f\\ \\mathrm{dBi}', Pt, g(Gt), g(Gr))
+                    'm', sprintf('\\sigma = %.1f\\ \\mathrm{dBsm},\\quad R = %.1f%s,\\quad L = %.1f\\ \\mathrm{dB}', tg.rcs_dbsm, t.R_c_m/du, U, Ldb)
+                    'm', sprintf('SNR_1 = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{Swerling\\ %d\\ draw}\\ \\times %.2f)', s1, tg.swerling, t.swFactor)
+                    'h', 'Processing gains'
+                    'm', sprintf('G_{PC} = N_T\\,L_w = %d \\times %.3f = %.1f \\quad\\Rightarrow\\quad %.1f\\ \\mathrm{dB}\\quad (\\mathrm{vs\\ one\\ sample})', w.N_T, w.pcGain, w.N_T*w.pcGain, g(w.N_T*w.pcGain))
+                    'm', sprintf('G_{DF} = \\frac{(\\sum w_n)^2}{\\sum w_n^2} = N\\,L_w = %d \\times %.3f = %.1f \\quad\\Rightarrow\\quad %.1f\\ \\mathrm{dB}', w.N, sp.dfGain/w.N, sp.dfGain, Gdf)
+                    'm', sprintf('G_{BF} = \\frac{G_{t}}{G_{r}} \\approx N_{ch} = %d \\quad\\Rightarrow\\quad %.1f\\ \\mathrm{dB}\\quad (\\mathrm{here}\\ %.1f\\ \\mathrm{dB})', a.numChan, g(a.numChan), Gbf)
+                    'h', 'SNR budget'
+                    'm', sprintf('\\mathrm{per\\ sample:}\\ SNR_1 - 10\\log_{10} N_T = %.2f - %.2f = %.2f\\ \\mathrm{dB}', s1, g(w.N_T), s1 - g(w.N_T))
+                    'm', sprintf('\\mathrm{after\\ PC:}\\ SNR_1 + 10\\log_{10} L_w = %.2f %+.2f = %.2f\\ \\mathrm{dB}', s1, Gpc, s1 + Gpc)
+                    'm', sprintf('\\mathrm{after\\ DF:}\\ %.2f + %.2f = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{RDM\\ peak\\ %.2f\\ dB,\\ one\\ channel})', s1 + Gpc, Gdf, m.expected_db, m.peak_db)
+                    'm', sprintf('\\mathrm{after\\ BF:}\\ %.2f + %.2f = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{all\\ channels,\\ one\\ CPI})', m.expected_db, Gbf, bf)
+                    'h', 'Noise in the RDM (unit noise per channel)'
+                    'm', sprintf('\\mathrm{mean\\ of}\\ %d:\\ %.1f\\ \\mathrm{dB},\\quad \\max\\ \\mathrm{of}\\ %d:\\ -\\ln(1-0.5^{1/N_{ch}}) \\Rightarrow %+.1f\\ \\mathrm{dB}\\quad (\\mathrm{medians})', ...
+                        a.numChan, g(gammaincinv(0.5, a.numChan) / a.numChan), a.numChan, g(-log(1 - 0.5^(1/a.numChan))))};
+            else
+                Rgt = {'h', 'Add or select a target for its SNR budget'};
+            end
+            DopplerFilterExplorer.fillMath(app.H.math{1}, L);
+            DopplerFilterExplorer.fillMath(app.H.math{2}, Rgt);
         end
 
         function drawScene(app)
@@ -1095,16 +1157,17 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             % ---------------- top bar
             T = app.L.top;
             T.RowHeight = {'1x'};
-            T.ColumnWidth = {290, 286, 140, 118, 128, 118, 160, '1x'};   % Main figures left of the toggles (Blaine 2026-12-01)
+            T.ColumnWidth = {290, 322, 140, 118, 128, 118, 160, '1x'};   % Main figures left of the toggles (Blaine 2026-12-01)
             T.ColumnSpacing = 10;
             g = DopplerFilterExplorer.cell3(T);
             app.addSlider(g, 't0_s', 'Scene time t_0: the CPI starts here (s)', struct('fmt', '%.1f'));
             app.C.figGroup = DopplerFilterExplorer.toggles(T, 'Main figures', ...
-                {'Scene', 'Array', 'Pulse', 'RDM'}, {'scene', 'antenna', 'waveform', 'rdm'}, [66 62 62 62], ...
+                {'Scene', 'Array', 'Pulse', 'RDM', 'Math'}, {'scene', 'antenna', 'waveform', 'rdm', 'math'}, [62 56 56 56 56], ...
                 {'Scenario: ownship, targets, beam and antenna pattern (Simulation, Kinematics panels)', ...
                  'Array geometry and patterns (Antenna panel)', ...
                  'Single PRI and single CPI: pulse, modulation, spectrum, tapers, pulse train (Waveform, Signal processing panels)', ...
-                 'Processed datacube: the range-Doppler map, folded or unfolded'}, ...
+                 'Processed datacube: the range-Doppler map, folded or unfolded', ...
+                 'The math behind the plots: parameters, ambiguities, resolutions, gains, SNR budget'}, ...
                 @(v) app.showView(v));
             app.C.viewGroup = DopplerFilterExplorer.toggles(T, 'Combine-over-channel', ...
                 {'Max', 'Mean'}, {'max', 'mean'}, [60 60], ...
@@ -1350,12 +1413,12 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
 
             % ---------------- view "antenna": tabs (left), gains along azimuth (right)
             va = app.addView('antenna');
-            va.ColumnWidth = {'1.25x', '1x'};  va.ColumnSpacing = 6;
             H.antTabs = uitabgroup(va);
             H.tabGeo  = uitab(H.antTabs, 'Title', '1. Array geometry');
             H.tabElem = uitab(H.antTabs, 'Title', '2. Element pattern');
             H.tabUV   = uitab(H.antTabs, 'Title', '3. Sine space (u-v)');
             H.tabArr  = uitab(H.antTabs, 'Title', '4. Array pattern');
+            H.tabBeam = uitab(H.antTabs, 'Title', '5. Beam response');
             % 1. geometry: x along the array (right), y forward (boresight), z up, metres
             ax = uiaxes(uigridlayout(H.tabGeo, [1 1], 'Padding', [4 4 4 4]));
             ui.SignalChainAppBase.styleAxes(ax);
@@ -1391,9 +1454,8 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
             H.uv = ax;
             % 4. array pattern
             [H.arG3, H.arG2, H.surfArr, H.arAz, H.arEl, H.arAzL, H.arElL] = DopplerFilterExplorer.patternTab(H.tabArr);
-            % right: gains along azimuth
-            p3 = uipanel(va, 'Title', 'Gains along azimuth (el = 0)');
-            ax = uiaxes(uigridlayout(p3, [1 1], 'Padding', [4 4 4 4]));
+            % 5. beam response: gains along azimuth (el = 0)
+            ax = uiaxes(uigridlayout(H.tabBeam, [1 1], 'Padding', [4 4 4 4]));
             ui.SignalChainAppBase.styleAxes(ax);
             H.aTx = plot(ax, NaN, NaN, '-', 'Color', [0 0.45 0.74], 'LineWidth', 1.4);
             H.aRx = plot(ax, NaN, NaN, '-', 'Color', [0.47 0.67 0.19], 'LineWidth', 1.2);
@@ -1404,6 +1466,20 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
                 'Element', 'Beam centre', 'Targets at t_0'}, 'Location', 'southwest', 'AutoUpdate', 'off');
             xlabel(ax, 'Azimuth from the nose (°, + right)');  ylabel(ax, 'Gain (dBi)');
             H.aAx = ax;
+
+            % ---------------- view "math": the numbers behind the plots (LaTeX labels)
+            vm = app.addView('math');
+            pm = uipanel(vm, 'Title', 'Math: the numbers behind the plots (selected target)', 'BackgroundColor', 'w');
+            gm = uigridlayout(pm, [1 2], 'ColumnWidth', {'1x', '1x'}, 'ColumnSpacing', 24, 'Padding', [16 8 16 8], ...
+                'BackgroundColor', 'w');
+            for side = 1:2
+                gc = uigridlayout(gm, [26 1], 'RowHeight', repmat({'fit'}, 1, 26), 'RowSpacing', 4, ...
+                    'Padding', [0 0 0 0], 'Scrollable', 'on', 'BackgroundColor', 'w');
+                for i = 1:26
+                    lb(i) = uilabel(gc, 'Text', '', 'FontSize', 15, 'BackgroundColor', 'w'); %#ok<AGROW>
+                end
+                H.math{side} = lb;
+            end
 
             % ---------------- cuts
             H.tabRange = uitab(app.L.bottom, 'Title', 'Range cut (matched-filter response)');
@@ -1471,6 +1547,21 @@ classdef DopplerFilterExplorer < ui.SignalChainAppBase
     end
 
     methods (Static, Access = private)
+        function fillMath(lb, L)
+            % Put the rows of L ({'h', heading} or {'m', LaTeX math}) into the labels lb.
+            for i = 1:numel(lb)
+                if i > size(L, 1)
+                    set(lb(i), 'Interpreter', 'none', 'Text', '');
+                elseif L{i, 1} == 'h'
+                    set(lb(i), 'Interpreter', 'none', 'FontWeight', 'bold', 'FontSize', 14, ...
+                        'FontColor', [0.1 0.3 0.6], 'Text', L{i, 2});
+                else
+                    set(lb(i), 'Interpreter', 'latex', 'FontWeight', 'normal', 'FontSize', 14, ...
+                        'FontColor', [0.1 0.1 0.1], 'Text', ['$' L{i, 2} '$']);
+                end
+            end
+        end
+
         function g = cell3(T)
             g = uigridlayout(T, [1 3], 'ColumnWidth', {'1x', '1x', 80}, 'RowHeight', {0}, ...
                 'Padding', [0 0 0 0], 'RowSpacing', 2, 'ColumnSpacing', 6);

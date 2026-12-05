@@ -136,3 +136,22 @@ Continues [[doppler-filter-revisions]] (rounds 1-5). App page: [[doppler-filter-
 - **Combine-over-channel default Mean** (was Max): the default target now shows ~9.6 dB over a
   0 dB floor (a01), and the noise offset to normalize is −0.3 dB.
 
+
+## Fourteenth round (Blaine, 2026-12-05)
+- **Array figure: one tab group of five,** "Gains along azimuth" became tab 5 "Beam response"
+  (`showTab('beam')`), so the azimuth cut gets the full width.
+- **Main figures gain "Math"** (after RDM): a white page of LaTeX-rendered lines (`uilabel` with
+  `Interpreter 'latex'`), two scrolling columns. Blaine's brief: "straightforward, minimal, and
+  concise", not cluttered. Each line is formula = values = result.
+  - Left: parameters (c, f_c, λ; PRF, PRI; N, CPI; T, B, f_s, N_T; N_el, d, N_ch); range
+    (R_unamb, ΔR = c/2B, range bin, eclipse); Doppler (±PRF/2 ⇒ ±Ṙ_unamb, Δf_d = 1/CPI, blind
+    speed, FFT bin); the selected target's range and Doppler folds.
+  - Right, for the selected target: the radar-equation SNR_1 with its values and Swerling draw;
+    processing gains G_PC = N_T·L_w (18.0 dB), G_DF = (Σw)²/Σw² (20.3 dB), G_BF ≈ N_ch (11.8 dB);
+    the SNR budget per sample → after PC → after DF (9.37 dB expected, RDM peak 9.64 dB) → after BF
+    (21.14 dB); medians of the noise in the RDM (mean −0.1 dB, max +4.9 dB). Default target,
+    DopplerAppSmokeTest a01/a17, 2026-12-05.
+  - Redrawn only when shown (Stale.math), so it costs nothing while hidden.
+- Gotcha: in `sprintf` format strings every LaTeX backslash must be doubled (`\\;`, `\\quad`);
+  a single `\;` gives "Escaped character '\;' is not valid" and drops the text.
+- Test a17 (tab titles, Math view live update, snapshot `out/doppler_math.png`).
