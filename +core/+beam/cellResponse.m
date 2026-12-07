@@ -2,17 +2,18 @@ function r = cellResponse(bf, Z, out, row, col, az_deg, ib)
 %CELLRESPONSE  Angle cut of one range-Doppler cell: response across steering angle and the
 %   adapted pattern of output beam ib.
 %   r = core.beam.cellResponse(bf, Z, out, row, col, az_deg, ib)
-%     out     core.beam.process output for the same Z and bf (its weights and loading)
-%     r.scan     [T x 1] the method's output at this cell, steered to each az (same scale as out.P)
+%     out        core.beam.process output for the same Z and bf (weights, loading; beam ib done)
+%     r.scan     [T x 1] the method's output at this cell steered to each az (same scale as out.P)
 %     r.pattern  [T x 1] |w' v(az)|^2: response of beam ib's weights at this cell to a unit
 %                target from az (v = steering, times the cell's Doppler response for STAP)
-%     r.atBeams  [nb x 1] the scan at the output beams (equals out.P(row, col, :))
-%   The STAP covariance of the cell is formed directly from its training snapshots, an
-%   independent check of the fast map code (BeamCoreTest).
+%     r.atBeams  [nb x 1] the output at the beams computed (equals out.P(row, col, :)), else NaN
+%   STAP covariances of the cell are formed directly from its training snapshots, an
+%   independent check of the fast map code (BeamCoreTest). JDL's scan centres the LPR on every
+%   steering angle, as its output beams do; its loading uses the noise power of beam ib.
 az = az_deg(:);
 V  = bf.steer(az);                                   % Nc x T
-Vb = bf.A;
 x  = reshape(Z(row, col, :), [], 1);
+nb = size(bf.A, 2);
 switch bf.method
     case 'conventional'
         W = unitNorm(bf.taper .* V);
@@ -36,19 +37,33 @@ switch bf.method
         R = (Yt * Yt') / numel(tr) + I.loading;
         d = I.D(bins, col);
         stv = @(A) reshape(reshape(A, Nc, 1, []) .* d.', Nc * numel(bins), []);              % kron(d, a)
-        [r.scan, r.pattern, r.atBeams] = adaptive(R, stv(V), stv(Vb), snap(row), ib, I.shrink);
-
+        z = snap(row);
+        amf = @(T) I.shrink * abs(T' * (R \ z)).^2 ./ real(sum(conj(T) .* (R \ T), 1)).';
+        r.scan = amf(stv(V));
+        r.atBeams = amf(stv(bf.A));
+        w = R \ stv(bf.A(:, ib));
+        r.pattern = abs(w' * stv(V)).^2.';
     case 'jdl'
         I = out.info;  [L, nd, Nc] = size(Z);
         span = bf.jdl.train + bf.jdl.guard;
         tr = [max(1, row - span):row - bf.jdl.guard - 1, row + bf.jdl.guard + 1:min(L, row + span)];
         bins = mod(col - 1 + I.dop_off, nd) + 1;
-        snap = @(rows) reshape(permute(reshape(reshape(Z(rows, bins, :), [], Nc) * conj(I.lpr), ...
-            numel(rows), numel(bins), []), [2 3 1]), [], numel(rows));                    % Doppler fastest
-        Yt = snap(tr);
-        R = (Yt * Yt') / numel(tr) + I.load_mat;
-        stv = @(A) kron(I.lpr' * A, I.dop_resp);
-        [r.scan, r.pattern, r.atBeams] = adaptive(R, stv(V), stv(Vb), snap(row), ib, 1);
+        Zr = reshape(Z([tr row], bins, :), [], Nc);         % training cells and the cell, LPR bins
+        nt = numel(tr);
+        cellAmf = @(lpr, t, np) jdlCell(Zr, nt, numel(bins), lpr, t, bf.jdl.load * np * kron(lpr' * lpr, I.dop_cov));
+        lprOf = @(az1) unitNorm(bf.steer(asind(min(max(sind(az1) + bf.jdl.uOff, -1), 1))));
+        np = I.noise_pow(ib);
+        r.scan = zeros(numel(az), 1);
+        for i = 1:numel(az)
+            lpr = lprOf(az(i));
+            r.scan(i) = cellAmf(lpr, kron(lpr' * V(:, i), I.dop_resp), np);
+        end
+        r.atBeams = nan(nb, 1);
+        for b = find(out.done)
+            r.atBeams(b) = cellAmf(I.lpr{b}, I.T{b}, I.noise_pow(b));
+        end
+        [~, w] = cellAmf(I.lpr{ib}, I.T{ib}, np);
+        r.pattern = abs(w' * kron(I.lpr{ib}' * V, I.dop_resp)).^2.';
 end
 end
 
@@ -56,12 +71,11 @@ function W = unitNorm(W)
 W = W ./ vecnorm(W);
 end
 
-function [scan, pattern, atBeams] = adaptive(R, T, Tb, z, ib, shrink)
-% AMF = shrink |t' R^-1 z|^2 / (t' R^-1 t) for every column t; adapted pattern of beam ib.
-Rz = R \ z;
-amf = @(T) shrink * abs(T' * Rz).^2 ./ real(sum(conj(T) .* (R \ T), 1)).';
-scan = amf(T);
-atBeams = amf(Tb);
-w = R \ Tb(:, ib);
-pattern = abs(w' * T).^2.';
+function [a, w] = jdlCell(Zr, nt, nd, lpr, t, load_mat)
+% JDL at one cell with one LPR: Zr = [training cells; the cell] x LPR bins x channels (rows),
+% snapshot = LPR beams x Doppler bins, Doppler index fastest; AMF and the weights R^-1 t.
+Y = reshape(permute(reshape(Zr * conj(lpr), nt + 1, nd, []), [2 3 1]), [], nt + 1);
+R = (Y(:, 1:nt) * Y(:, 1:nt)') / nt + load_mat;
+w = R \ t;
+a = abs(w' * Y(:, end))^2 / real(t' * w);
 end

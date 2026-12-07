@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-06
+updated: 2026-12-07
 verified: 2026-11-27
 files: []
 tags: [environment, matlab]
@@ -47,3 +47,10 @@ Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MAT
   (`\\frac`, `\\;`, `\\quad`). A single `\;` warns "Escaped character '\;' is not valid" and the
   rest of the string is dropped (DopplerFilterExplorer Math view, 2026-12-05). A `%` in a label
   passed through `sprintf` eats the next character ("(%)" lost its ")", round 12).
+- **2026-12-07: the MCP reply times out at 140 s** ("did not respond within 140s"); MATLAB keeps
+  running the call. The 17 + 6 RadarAppSmokeTest tests take ~3 min: run them in groups by
+  `ProcedureName` (a01–a08 67 s, a09–a17 108 s, r01–r06 ~60 s).
+- **2026-12-07: a hidden app does not survive between MCP calls** (its controls are deleted:
+  "Invalid or deleted object" from `sset`): create, drive and query it within one call.
+- `struct('key', key, ...)` with a cell `key` builds a struct array, one element per cell
+  (RadarAppExplorer's method cache missed every time): wrap it, `struct('key', {key}, ...)`.

@@ -41,7 +41,8 @@ classdef BeamCoreTest < matlab.unittest.TestCase
             bf = struct('method', method, 'steer', st, 'A', st(asind(ub)), 'taper', ones(Nc, 1), ...
                 'w', w, 'N', N, 'nfft', N, 's', 1, 'mvdrLoad', 1e-3, ...
                 'mb', struct('bank', 3, 'cut', 50, 'guard', 2, 'train', 120, 'load', 1, 'chunkBytes', 64e6), ...
-                'jdl', struct('nAng', 3, 'nDop', 5, 'train', 40, 'guard', 2, 'load', 0.3, 'lprAz_deg', asind(uL(:))));
+                'jdl', struct('nAng', 3, 'nDop', 5, 'train', 40, 'guard', 2, 'load', 0.3, ...
+                'uOff', du * ((1:3).' - 2), 'lprAz_deg', repmat(asind(uL(:)), 1, 5)));   % ref: one LPR for every beam
         end
 
         function e = relErr(a, b)
@@ -67,7 +68,7 @@ classdef BeamCoreTest < matlab.unittest.TestCase
             [ra, rc] = JdlStap(cfg, 1).beamform(Xdf);
             in = 2:4;                       % output beams inside the 3-beam LPR; beams 1 and 5 are
             e4 = max(BeamCoreTest.relErr(o.P(:, :, in), ra(:, :, in)), BeamCoreTest.relErr(o.ace(:, :, in), rc(:, :, in)));
-            nT = vecnorm(o.info.T) / max(vecnorm(o.info.T));                  % orthogonal to it: t ~ 0
+            nT = cellfun(@norm, o.info.T);  nT = nT / max(nT);                % orthogonal to it: t ~ 0
             fprintf('\nb01 max relative difference from ref/: conventional %.1e, MVDR %.1e, multi-bin %.1e, JDL %.1e (beams 2-4)\n', e1, e2, e3, e4);
             fprintf('    JDL steering norm per output beam (re max): %s  <- beams outside the LPR: AMF = 0/0\n', mat2str(nT, 2));
             tc.verifyLessThan(nT([1 5]), 1e-12);
@@ -76,7 +77,8 @@ classdef BeamCoreTest < matlab.unittest.TestCase
 
         function b02_cellResponseMatchesTheMap(tc)
             % Direct per-cell covariance (cellResponse) = fast map code, default scene with clutter,
-            % zero-padded Doppler (164 pulses -> 256 bins, banks 2 bins apart)
+            % zero-padded Doppler (164 pulses -> 256 bins, banks 2 bins apart). JDL: the target's
+            % beam (each beam has its own LPR and noise power; the scan uses beam ib's).
             p = core.radar.defaultParams();
             for m = {'conventional', 'mvdr', 'multibin', 'jdl'}
                 p.bfMethod = m{1};
@@ -87,7 +89,8 @@ classdef BeamCoreTest < matlab.unittest.TestCase
                 for c = 1:size(cells, 1)
                     q = core.beam.cellResponse(bf, r.Z, r.bfOut, cells(c, 1), cells(c, 2), bf.beamAz_deg, r.beam);
                     e = max(e, BeamCoreTest.relErr(q.atBeams, squeeze(r.bfOut.P(cells(c, 1), cells(c, 2), :))));
-                    e = max(e, BeamCoreTest.relErr(q.scan, q.atBeams));
+                    if strcmp(m{1}, 'jdl'), b = r.beam; else, b = 1:numel(q.scan); end
+                    e = max(e, BeamCoreTest.relErr(q.scan(b), q.atBeams(b)));
                 end
                 fprintf('\nb02 %-12s s = %d: cell response vs map, max relative difference %.1e\n', m{1}, bf.s, e);
                 tc.verifyEqual(bf.s, 2);
@@ -117,7 +120,7 @@ classdef BeamCoreTest < matlab.unittest.TestCase
             fprintf('\n');
             tc.verifyEqual(lv(1:2), [1 1], 'RelTol', 0.02);          % unit-norm / white-noise-normalized
             tc.verifyGreaterThan(lv(3:4), 0.7);
-            tc.verifyLessThan(lv(3:4), 1.6);
+            tc.verifyLessThan(lv(3:4), 2);                           % JDL with 6 guard cells: ~1.7
         end
 
         function b04_dopplerResponseOfPaddedBins(tc)
@@ -130,14 +133,17 @@ classdef BeamCoreTest < matlab.unittest.TestCase
             tc.verifyLessThan(max(abs(Z(:) - D(:, k))), 1e-9);
         end
 
-        function b05_beamsAreDftSpaced(tc)
+        function b05_beamsHalfA3dBBeamwidthApart(tc)
+            % Blaine 2026-12-07: output beams half a 3-dB beamwidth apart, so each beam's
+            % neighbours sit on its 3-dB points. JDL LPRs centred on each output beam.
             cfg = core.radar.config(core.radar.defaultParams());
-            bf = cfg.bf;  A = bf.A ./ vecnorm(bf.A);
-            G = abs(A' * A);
-            fprintf('\nb05 beams (deg): %s; beamwidth du = %.4f; adjacent-beam coupling max %.3f\n', ...
-                mat2str(round(bf.beamAz_deg.', 2)), bf.du, max(diag(G, 1)));
+            bf = cfg.bf;  w = bf.A(:, 3) ./ norm(bf.A(:, 3));
+            g = abs(w' * (bf.A ./ vecnorm(bf.A))).^2;
+            fprintf('\nb05 beams (deg): %s; 3-dB beamwidth %.3f deg; centre beam at its neighbours %.2f / %.2f dB; LPR of beam 1: %s deg\n', ...
+                mat2str(round(bf.beamAz_deg.', 2)), bf.bw3_deg, 10*log10(g(2)), 10*log10(g(4)), mat2str(round(bf.jdl.lprAz_deg(:, 1).', 2)));
             tc.verifyEqual(bf.beamAz_deg(3), cfg.ant.beamAz_deg, 'AbsTol', 1e-9);
-            tc.verifyLessThan(max(diag(G, 1)), 0.05);               % orthogonal (DFT) beams
+            tc.verifyEqual(10*log10(g([2 4])), [-3.01 -3.01], 'AbsTol', 0.05);
+            tc.verifyEqual(bf.jdl.lprAz_deg(2, :), bf.beamAz_deg.', 'AbsTol', 1e-9);
         end
 
         function b06_clutterPowerAndRidge(tc)
@@ -183,6 +189,26 @@ classdef BeamCoreTest < matlab.unittest.TestCase
             end
             tc.verifyLessThan(q(4), q(1) - 30);                      % JDL removes the clutter
             tc.verifyLessThan(far(3:4), far(1) - 20);                % both STAPs beyond 72 km
+        end
+
+        function b08_targetInAnOuterBeam(tc)
+            % A target one beam off centre is detected in its own beam by every method (JDL's LPR
+            % follows the beam); clutter off so the peaks compare with the expected value. The
+            % transmit beam is the full array's (3-dB width = 2 x the beam spacing), so beam 4 sees
+            % the target 3 dB down on transmit. (A +20 dBsm target, 38 dB, loses 13.5 dB in JDL:
+            % its range sidelobes beyond the 6 guard cells reach the training cells.)
+            p = core.radar.defaultParams();  p.clutterOn = false;
+            cfg = core.radar.config(p);
+            p.targets.az_deg = cfg.bf.beamAz_deg(4);
+            fprintf('\nb08 target at %.2f deg (beam 4):', p.targets.az_deg);
+            for m = {'conventional', 'mvdr', 'multibin', 'jdl'}
+                p.bfMethod = m{1};  r = core.radar.simulate(p);
+                fprintf('  %s beam %d peak %.2f (exp %.2f)', m{1}, r.meas.beam, r.meas.peak_db, r.meas.expected_db);
+                tc.verifyEqual(r.meas.beam, 4);
+                tc.verifyGreaterThan(r.meas.peak_db, r.meas.expected_db - 2.5);
+                tc.verifyLessThan(r.meas.peak_db, r.meas.expected_db + 4);   % multi-bin gathers 3 bins
+            end
+            fprintf('\n');
         end
     end
 end

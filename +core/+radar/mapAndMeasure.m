@@ -1,8 +1,8 @@
 function [P, bfOut, beam, meas] = mapAndMeasure(cfg, Z, tr, sel, bfOut)
 %MAPANDMEASURE  Beamform (or combine channels), pick each target's beam, measure the peaks.
 %   [P, bfOut, beam, meas] = core.radar.mapAndMeasure(cfg, Z, tr, sel, bfOut)
-%   - Beamforming on: bfOut = core.beam.process(cfg.bf, Z), unless a cached bfOut for the same
-%     Z and method is passed in. Every target is measured in the beam nearest its CPI-centre
+%   - Beamforming on: bfOut = core.beam.process(cfg.bf, Z, beams, bfOut), reusing a cached bfOut
+%     for the same Z and settings when one is passed in (JDL adds only the beams it lacks). Every target is measured in the beam nearest its CPI-centre
 %     azimuth (beam(k)); P is the map of target sel's beam: AMF power, or ACE when
 %     cfg.bf.stat is 'ACE' (STAP methods).
 %   - Beamforming off: P = core.doppler.combineChannels (App 4), beam = NaN.
@@ -14,13 +14,16 @@ K = numel(tr);
 if ~cfg.bf.on
     P = core.doppler.combineChannels(Z, cfg.sp.chanView, cfg.sp.chanSel);
     meas = core.doppler.measure(cfg, P, tr);
-    bfOut = struct('P', [], 'ace', [], 'info', [], 'method', 'off', 'time_s', 0);
+    if K > 0, [meas.gainBf_db] = deal(0); end
+    bfOut = struct('P', [], 'ace', [], 'done', [], 'info', [], 'method', 'off', 'time_s', 0);
     beam = nan(K, 1);
     return
 end
-if nargin < 5 || isempty(bfOut), bfOut = core.beam.process(cfg.bf, Z); end
 beam = ones(K, 1);
 for k = 1:K, [~, beam(k)] = min(abs(cfg.bf.beamAz_deg - tr(k).az_c_deg)); end
+if K == 0, need = ceil(numel(cfg.bf.beamAz_deg) / 2); else, need = unique(beam).'; end
+if nargin < 5, bfOut = []; end
+bfOut = core.beam.process(cfg.bf, Z, need, bfOut);     % JDL: only the beams needed (or missing)
 pick = @(b) bfOut.P(:, :, b);
 if strcmp(cfg.bf.stat, 'ACE') && ~isempty(bfOut.ace), pick = @(b) bfOut.ace(:, :, b); end
 if K == 0, P = pick(ceil(size(bfOut.P, 3) / 2)); else, P = pick(beam(min(max(sel, 1), K))); end
@@ -29,7 +32,8 @@ for k = 1:K
     m = core.doppler.measure(cfg, pick(beam(k)), tr(k));
     [~, Gr, ~, ~, S, E2] = core.scene.arrayGains(cfg, tr(k).az_c_deg, tr(k).el_c_deg);
     a = S ./ sqrt(max(cfg.ant.Malive, 1)).';
-    m.expected_db = m.expected_db + 10*log10(sum(abs(a).^2) * cfg.ant.ge * E2 / Gr);
+    m.gainBf_db = 10*log10(sum(abs(a).^2) * cfg.ant.ge * E2 / Gr);
+    m.expected_db = m.expected_db + m.gainBf_db;
     m.beam = beam(k);
     meas = [meas; m]; %#ok<AGROW>
 end

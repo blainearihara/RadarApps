@@ -1,14 +1,23 @@
 classdef RadarAppExplorer < ui.SignalChainAppBase
-    %RADARAPPEXPLORER  Doppler filtering of an IQ datacube made by a target motion model.
+    %RADARAPPEXPLORER  The whole chain on one CPI: motion model -> IQ datacube (targets, ground
+    %   clutter, noise) -> pulse compression -> Doppler filtering -> beamforming.
     %
     %   app = RadarAppExplorer();                 % open the window
     %   app = RadarAppExplorer('Visible','off');  % headless (tests, scripts)
     %
-    %   An ownship and targets move in East-North-Up (states set at t = 0). The scene-time
-    %   slider moves them to t0, where one CPI starts. Pulse by pulse across the CPI the motion
-    %   model gives each target's range, range rate and angle, which build the baseband IQ
-    %   datacube [range sample x pulse x channel]. Pulse compression (fast time) and Doppler
-    %   filtering (slow time) can each be switched off to see what the other one does.
+    %   Branched 2026-12-07 from DopplerFilterExplorer (App 4). An ownship and targets move in
+    %   East-North-Up (states set at t = 0). The scene-time slider moves them to t0, where one CPI
+    %   starts. Pulse by pulse across the CPI the motion model gives each target's range, range
+    %   rate and angle, which build the baseband IQ datacube [range sample x pulse x channel];
+    %   constant-gamma ground clutter (core.scene.clutterCube) is added. Pulse compression,
+    %   Doppler filtering and beamforming can each be switched off. Beamformers (Signal
+    %   processing panel, or the toggle above the map): conventional, MVDR, multi-bin post-Doppler
+    %   STAP, JDL STAP, all on the same cached Doppler-filtered cube. The map shows the output beam
+    %   nearest the selected target; the Angle cut tab shows the beamformer's response across
+    %   steering angle at the target's cell and the adapted pattern of its beam.
+    %   Caching: the clutter cube is reused while its inputs are unchanged (target edits, and t0 at
+    %   constant ownship altitude and velocity, keep it), each method's output while the cube and
+    %   its settings are unchanged. Slider drags that need clutter or STAP (~1 s) update on release.
     %
     %   Layout (ui.SignalChainAppBase)
     %     top      scene time t0, main figures (Scene | Array | Pulse | RDM), combine over
@@ -20,7 +29,7 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
     %              range map (0 dB = median noise cell) | pulse = single PRI, single CPI tabs |
     %              antenna = tabs Array geometry | Element pattern | Sine space (u-v) | Array
     %              pattern, beside the gains along azimuth
-    %     bottom   tabs: range cut (matched-filter response) | Doppler cut (filter response)
+    %     bottom   tabs: range cut | Doppler cut | angle cut (beamformer at the target's cell)
     %   Axis limits are held while sliders move (they only grow); app.rescalePlots() fits them again.
     %
     %   Public API (besides setParam / setParams / snapshot / close):
@@ -29,7 +38,8 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
     %     app.addTarget()                 a copy of the selected target, 5 km beyond it
     %     app.removeTarget(k)             app.selectTarget(k)
     %     app.showFigures(v)              'scene' | 'antenna' | 'waveform' | 'rdm' | 'math'
-    %     app.showTab(name)               'range' | 'doppler' | 'geometry' | 'element' | 'uv' | 'array' | 'beam'
+    %     app.showTab(name)               'range' | 'doppler' | 'angle' | 'geometry' | 'element' | 'uv' | 'array' | 'beam'
+    %     a = app.angleCut()              the angle cut last drawn (az, scan, pattern, cell, beam)
     %     app.randomizeRcs(k)  app.newNoise()   app.randomizeFailures()   app.rescalePlots()
 %     app.alignVelocity(k)            velocity onto the heading (k = 0 ownship, k >= 1 target k)
     %     r = app.result()                the cached stages (cfg, truth, X, Y, Z, P, meas, ...)
@@ -40,11 +50,12 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
         Nat = struct()          % natural scene box (recomputed when the kinematics change)
         LegN = -1               % number of targets in the scene legend
         Timing = struct('total', 0)
-        Stale = struct('waveform', true, 'antenna', true, 'math', true)
+        Stale = struct('waveform', true, 'antenna', true, 'math', true, 'angle', true)
         MapMode = ''            % '2D' or '3D' as currently drawn
         LastLook = ''           % plot dimension + scale + unit the figures were last drawn with
         TgtSub = struct('btn', {}, 'grid', {}, 'parent', {}, 'row', {}, 'title', {}, 'tag', {})
         RoTgt = {}              % read-out label of each target sub-panel
+        BfSub = struct()        % beamformer parameter sub-panels (shown for the selected method)
     end
 
     properties (Constant, Access = private)
@@ -107,7 +118,13 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
 
         function selectTarget(app, k)
             app.Sel = min(max(round(k), 1), numel(app.P.targets));
+            app.updateMap(app.Cache.cfg);                 % the map follows the target's beam
             app.redraw(4);
+        end
+
+        function a = angleCut(app)
+            if ~isfield(app.Cache, 'ang') || app.Stale.angle, app.drawAngleCut(); end
+            a = app.Cache.ang;
         end
 
         function showFigures(app, v)
@@ -118,6 +135,7 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             switch lower(name)
                 case 'range',    app.L.bottom.SelectedTab = app.H.tabRange;
                 case 'doppler',  app.L.bottom.SelectedTab = app.H.tabDop;
+                case 'angle',    app.L.bottom.SelectedTab = app.H.tabAng;  app.drawAngleCut();
                 case 'geometry', app.H.antTabs.SelectedTab = app.H.tabGeo;
                 case 'element',  app.H.antTabs.SelectedTab = app.H.tabElem;
                 case 'uv',       app.H.antTabs.SelectedTab = app.H.tabUV;
@@ -168,11 +186,17 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
         end
 
         function nr = noiseFloor(app)
-            % Display reference (linear): the median noise cell of the channel-combined map, so
+            % Display reference (linear). Beamforming on: 1, the unit noise power every method
+            % keeps (STAP AMF noise sits a little above it: range-correlated training cells).
+            % Beamforming off: the median noise cell of the channel-combined map, so
             % the map and cuts show the noise floor at 0 dB (Blaine 2026-12-05). With noise: the
             % median over the range samples outside the eclipse. Without noise: the median the
             % unit-power noise would have for this view (max of N_c, mean of N_c, one channel).
             c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  Nc = cfg.ant.numChan;
+            if cfg.bf.on
+                nr = 1;            % beamformed maps are noise-normalized: unit noise power = 0 dB
+                return
+            end
             if cfg.sim.noiseOn
                 rows = (1:w.N_PRI).' > w.N_T * cfg.sim.eclipseOn;
                 nr = median(c.P(rows, :), 'all');
@@ -215,13 +239,21 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             end
             level = app.levelOf(changed, newP);
             c = app.Cache;
-            tAll = tic;  tm = struct('cube', 0, 'pc', 0, 'df', 0, 'map', 0);
+            tAll = tic;  tm = struct('cube', 0, 'clutter', 0, 'pc', 0, 'df', 0, 'bf', 0, 'map', 0);
             if level <= 1
                 t = tic;
                 c.sc = core.scene.trajectory(cfg);
-                [c.X, c.gen] = core.scene.dataCube(cfg, c.sc);
+                [c.Xt, c.gen] = core.scene.dataCube(cfg, c.sc);     % targets + noise
                 c.truth = core.scene.truth(cfg, c.sc, c.gen);
                 tm.cube = 1e3 * toc(t);
+                key = app.clutterKey(cfg, c.sc);                     % clutter: only when its inputs change
+                if ~isfield(c, 'clutKey') || ~isequal(c.clutKey, key)
+                    t = tic;
+                    [c.C, c.ct] = core.radar.clutter(cfg, c.sc);
+                    c.clutKey = key;
+                    tm.clutter = 1e3 * toc(t);
+                end
+                c.X = c.Xt + c.C;
             end
             if level <= 2
                 t = tic;
@@ -232,17 +264,16 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                 t = tic;
                 if cfg.sp.dfOn, c.Z = core.doppler.dopplerFilter(c.Y, cfg.sp.w, cfg.sp.nfft); else, c.Z = c.Y; end
                 tm.df = 1e3 * toc(t);
+                if isfield(c, 'zVer'), c.zVer = c.zVer + 1; else, c.zVer = 1; end
+                c.bfc = struct();                                     % every method's output is stale
             end
-            t = tic;
-            c.P = core.doppler.combineChannels(c.Z, cfg.sp.chanView, cfg.sp.chanSel);
-            c.meas = core.doppler.measure(cfg, c.P, c.truth);
-            tm.map = 1e3 * toc(t);
             c.cfg = cfg;
             app.Cache = c;
             app.P = cfg.p;
-            if ~strcmp(app.DistName, app.P.distUnit), app.setDistUnit(app.P.distUnit); end
             K = numel(app.P.targets);
             app.Sel = min(max(app.Sel, double(K > 0)), K);
+            [tm.bf, tm.map] = app.updateMap(cfg);
+            if ~strcmp(app.DistName, app.P.distUnit), app.setDistUnit(app.P.distUnit); end
             tm.compute = 1e3 * toc(tAll);
             app.refreshEnable();
             app.syncControls();
@@ -255,15 +286,66 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             app.drawStatus();
         end
 
+        function [msBf, msMap] = updateMap(app, cfg)
+            % Beamform (or combine channels) and measure. Each method's output is cached under a
+            % key of the cube version and its own settings, so switching methods on the same cube
+            % reuses what was computed; JDL adds only the beams it lacks (core.beam.process).
+            c = app.Cache;  t = tic;
+            prev = [];
+            if cfg.bf.on
+                m = cfg.bf.method;  key = app.methodKey(cfg);
+                if isfield(c.bfc, m) && isequal(c.bfc.(m).key, key), prev = c.bfc.(m).out; end
+            end
+            tb = 0;  if ~isempty(prev), tb = prev.time_s; end
+            [c.P, c.bfOut, c.beam, c.meas] = core.radar.mapAndMeasure(cfg, c.Z, c.truth, app.Sel, prev);
+            if cfg.bf.on
+                c.bfc.(m) = struct('key', {key}, 'out', c.bfOut);   % {key}: one struct, not one per cell
+                msBf = 1e3 * (c.bfOut.time_s - tb);                  % this update's share
+            else
+                msBf = 0;
+            end
+            app.Cache = c;
+            app.Stale.angle = true;
+            msMap = 1e3 * toc(t) - msBf;
+        end
+
+        function key = methodKey(app, cfg)
+            % Cache key of a beamformer's output: the cube version and the settings it reads.
+            p = cfg.p;
+            switch cfg.bf.method
+                case 'conventional', q = {};
+                case 'mvdr',         q = {p.mvdrLoad};
+                case 'multibin',     q = {p.mbBanks, p.mbCutCells, p.mbGuardCells, p.mbTrainCells, p.mbDiagLoad};
+                case 'jdl',          q = {p.jdlAngBins, p.jdlDopBins, p.jdlTrainCells, p.jdlGuardCells, p.jdlDiagLoad};
+            end
+            key = [{app.Cache.zVer, p.numBeams, p.bfTaper}, q];
+        end
+
+        function key = clutterKey(~, cfg, sc)
+            % What the clutter cube depends on: waveform, antenna, clutter settings, seed, and the
+            % ownship's altitude, velocity and attitude at the CPI start (not its horizontal
+            % position: the ground is uniform, so moving t0 at constant altitude and velocity
+            % keeps the clutter).
+            p = cfg.p;  S = core.radar.paramSchema();
+            n = {S(ismember({S.group}, {'carrier', 'waveform', 'antenna'})).name};
+            n = [n, {'clutterOn', 'clutterGamma_db', 'flatEarth', 'seed', 'eclipseOn', 'pcTaper', 'pcTaperPlacement'}];
+            key = {cellfun(@(f) p.(f), n, 'UniformOutput', false), sc.own.pos_m(1, 3), sc.own.vel_mps(1, :), ...
+                sc.own.heading_deg(1), sc.own.pitch_deg(1)};
+        end
+
         function level = levelOf(app, changed, newP)
-            % 1 = everything (scene, cube), 2 = from pulse compression, 3 = from Doppler
-            % filtering, 4 = map and display only.
+            % 1 = everything (scene, cube; clutter only if its inputs changed), 2 = from pulse
+            % compression, 3 = from Doppler filtering, 4 = beamforming (cached per method), map
+            % and display.
             if ~isfield(app.Cache, 'X') || any(strcmp(changed, 'all')), level = 1; return, end
             level = 4;
             for k = 1:numel(changed)
                 switch changed{k}
                     case {'chanView', 'chanSel', 'distUnit', 'plotDim', 'plotScale', 'patternStep_deg', 'mapFold', ...
-                            'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps', 'patOverlay', 'patAlpha', 'cutFold'}, lv = 4;
+                            'rMin_m', 'rMax_m', 'rdotMin_mps', 'rdotMax_mps', 'patOverlay', 'patAlpha', 'cutFold', ...
+                            'bfOn', 'bfMethod', 'numBeams', 'bfTaper', 'mvdrLoad', 'bfStat', 'angSpan', ...
+                            'mbBanks', 'mbCutCells', 'mbGuardCells', 'mbTrainCells', 'mbDiagLoad', ...
+                            'jdlAngBins', 'jdlDopBins', 'jdlTrainCells', 'jdlGuardCells', 'jdlDiagLoad'}, lv = 4;
                     case {'dfOn', 'dfTaper', 'dopFftStep'}, lv = 3;
                     case 'pcOn', lv = 2;                  % the transmitted pulse does not change
                     case 'pcTaper'
@@ -288,12 +370,33 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             if isTarget, S = core.scene.targetSchema(); else, S = core.radar.paramSchema(); end
         end
 
-        function onControl(app, key, v, ~)
+        function onControl(app, key, v, dragging)
+            if dragging && app.isHeavy(key)                            % clutter or STAP: on release
+                ui.SignalChainAppBase.sset(app.C.status, 'Text', ...
+                    'Release the slider to update (this change recomputes clutter or STAP, about 1 s)');
+                return
+            end
             if isfield(app.Spec, key) && app.Spec.(key).target > 0      % target k's field
                 app.setTarget(app.Spec.(key).target, app.Spec.(key).name, v);
                 return
             end
             if strcmp(key, 'lambda'), app.setParam('fc_hz', 299792458 / v); else, app.setParam(key, v); end
+        end
+
+        function h = isHeavy(app, key)
+            % A change that recomputes the clutter cube or a STAP map (~1 s each) while dragging.
+            p = app.P;
+            stap = p.bfOn && p.dfOn && any(strcmp(p.bfMethod, {'multibin', 'jdl'}));
+            if isfield(app.Spec, key) && app.Spec.(key).target > 0, h = stap; return, end
+            S = core.radar.paramSchema();
+            clut = setdiff({S(ismember({S.group}, {'carrier', 'waveform', 'antenna', 'ownship'})).name}, ...
+                {'ownE_m', 'ownN_m'});                              % the ground is uniform: no new clutter
+            if p.clutterOn && (any(strcmp(key, clut)) || any(strcmp(key, {'clutterGamma_db', 'lambda'})))
+                h = true;  return
+            end
+            beamKeys = {'numBeams', 'mbBanks', 'mbCutCells', 'mbGuardCells', 'mbTrainCells', 'mbDiagLoad', ...
+                'jdlAngBins', 'jdlDopBins', 'jdlTrainCells', 'jdlGuardCells', 'jdlDiagLoad'};
+            h = stap && (app.levelOf({key}, p) <= 3 || any(strcmp(key, beamKeys)));
         end
 
         function v = derivedValue(app, key)
@@ -321,6 +424,20 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             app.setEnable({'duty'}, ~pcode);
             app.setEnable({'pcTaper', 'pcTaperPlacement'}, p.pcOn);
             app.setEnable({'dfTaper', 'dopFftStep'}, p.dfOn);
+            stap = any(strcmp(p.bfMethod, {'multibin', 'jdl'}));
+            app.setEnable({'bfMethod', 'numBeams'}, p.bfOn);
+            app.setEnable({'bfStat'}, p.bfOn && stap);
+            app.setEnable({'clutterGamma_db', 'flatEarth'}, p.clutterOn);
+            sh = {p.bfOn && ~stap, p.bfOn && strcmp(p.bfMethod, 'multibin'), p.bfOn && strcmp(p.bfMethod, 'jdl')};
+            subs = {app.BfSub.fixed, app.BfSub.mb, app.BfSub.jdl};
+            for i = 1:3                                  % only the method's own settings; opened when shown
+                app.setSubShown(subs{i}, sh{i}, strcmp(subs{i}.btn.Visible, 'off'));
+            end
+            app.setEnable({'mvdrLoad'}, strcmp(p.bfMethod, 'mvdr'));
+            set(app.C.viewGroup.Children, 'Enable', ~p.bfOn);           % channel combining only without BF
+            set(app.C.bfGroup.Children, 'Enable', p.bfOn);
+            RadarAppExplorer.selectToggle(app.C.bfGroup, p.bfMethod);
+            RadarAppExplorer.selectToggle(app.C.angGroup, p.angSpan);
             app.setEnable({'cosPowAz', 'cosPowEl'}, strcmp(p.elemPattern, 'Cosine'));
             app.setEnable({'sincBwAz_deg', 'sincBwEl_deg'}, strcmp(p.elemPattern, 'Sinc'));
             K = numel(p.targets);
@@ -426,7 +543,8 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                 s1 = t.snrCh_c_db;                                % one channel, one pulse, with the Swerling draw
                 Gpc = g(w.pcGain);  Gdf = g(sp.dfGain);
                 bf = core.doppler.cpiSnr(cfg, t.R_c_m, t.az_c_deg, t.el_c_deg, tg.rcs_dbsm) + g(t.swFactor);
-                Gbf = bf - m.expected_db;
+                ePre = m.expected_db - m.gainBf_db;                  % after DF, one channel
+                Gbf = bf - ePre;
                 Rgt = {'h', sprintf('SNR of Target %d (one channel, one pulse)', k)
                     'm', 'SNR_1 = \frac{P_t\,G_t\,G_r\,\lambda^2\,\sigma\,T}{(4\pi)^3\,k\,T_0\,R^4\,L}'
                     'm', sprintf('P_t = %.0f\\ \\mathrm{W},\\quad G_t = %.1f\\ \\mathrm{dBi},\\quad G_r = %.1f\\ \\mathrm{dBi}', Pt, g(Gt), g(Gr))
@@ -439,8 +557,8 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                     'h', 'SNR budget'
                     'm', sprintf('\\mathrm{per\\ sample:}\\ SNR_1 - 10\\log_{10} N_T = %.2f - %.2f = %.2f\\ \\mathrm{dB}', s1, g(w.N_T), s1 - g(w.N_T))
                     'm', sprintf('\\mathrm{after\\ PC:}\\ SNR_1 + 10\\log_{10} L_w = %.2f %+.2f = %.2f\\ \\mathrm{dB}', s1, Gpc, s1 + Gpc)
-                    'm', sprintf('\\mathrm{after\\ DF:}\\ %.2f + %.2f = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{RDM\\ peak\\ %.2f\\ dB,\\ one\\ channel})', s1 + Gpc, Gdf, m.expected_db, m.peak_db)
-                    'm', sprintf('\\mathrm{after\\ BF:}\\ %.2f + %.2f = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{all\\ channels,\\ one\\ CPI})', m.expected_db, Gbf, bf)
+                    'm', sprintf('\\mathrm{after\\ DF:}\\ %.2f + %.2f = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{one\\ channel})', s1 + Gpc, Gdf, ePre)
+                    'm', sprintf('\\mathrm{after\\ BF:}\\ %.2f + %.2f = %.2f\\ \\mathrm{dB}\\quad (\\mathrm{all\\ channels,\\ one\\ CPI;\\ map\\ peak\\ %.2f\\ dB})', ePre, Gbf, bf, m.peak_db)
                     'h', 'Noise in the RDM (unit noise per channel)'
                     'm', sprintf('\\mathrm{mean\\ of}\\ %d:\\ %.1f\\ \\mathrm{dB},\\quad \\max\\ \\mathrm{of}\\ %d:\\ -\\ln(1-0.5^{1/N_{ch}}) \\Rightarrow %+.1f\\ \\mathrm{dB}\\quad (\\mathrm{medians})', ...
                         a.numChan, g(gammaincinv(0.5, a.numChan) / a.numChan), a.numChan, g(-log(1 - 0.5^(1/a.numChan))))};
@@ -614,7 +732,7 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                 pk = max(Pdb(:));  if pk < -200, pk = 0; end          % no noise and no echo
                 lo = max(5 * floor((median(Pdb(:)) - 3) / 5), 5 * floor((pk - 60) / 5));   % noise-free: peak - 60
                 hi = 5 * ceil((max(pk, lo + 15) + 1) / 5);
-                zlab = 'dB re the median noise cell';
+                if cfg.bf.on, zlab = 'dB re the noise power'; else, zlab = 'dB re the median noise cell'; end
             end
             app.holdCLim(H.map, 'map', lo, hi);
             cl = H.map.CLim;  lo = cl(1);  hi = cl(2);
@@ -727,9 +845,18 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             ui.SignalChainAppBase.sset(H.map.XLabel, 'String', xlab);
             ui.SignalChainAppBase.sset(H.map.YLabel, 'String', sprintf('Range (%s)', U));
             onoff = {'off', 'on'};
-            ui.SignalChainAppBase.sset(H.map.Title, 'String', {sprintf('%s over %d channels   |   pulse compression %s, Doppler filtering %s', ...
-                upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}), ...
-                sprintf('0 dB = median noise cell (%+.1f dB re the noise per channel)', nrdb)});
+            if cfg.bf.on
+                b = app.mapBeam();
+                ttl = {sprintf('%s, beam %d of %d at %.2f°   |   PC %s, DF %s, clutter %s', ...
+                    app.methodName(cfg), b, numel(cfg.bf.beamAz_deg), cfg.bf.beamAz_deg(b), onoff{cfg.sp.pcOn + 1}, ...
+                    onoff{cfg.sp.dfOn + 1}, onoff{cfg.clut.on + 1}), app.statLabel(cfg)};
+                if ~isempty(cfg.bf.note), ttl{2} = [ttl{2} '   |   ' cfg.bf.note]; end
+            else
+                ttl = {sprintf('%s over %d channels (no beamforming)   |   PC %s, DF %s, clutter %s', ...
+                    upper1(cfg.sp.chanView), cfg.ant.numChan, onoff{cfg.sp.pcOn + 1}, onoff{cfg.sp.dfOn + 1}, onoff{cfg.clut.on + 1}), ...
+                    sprintf('0 dB = median noise cell (%+.1f dB re the noise per channel)', nrdb)};
+            end
+            ui.SignalChainAppBase.sset(H.map.Title, 'String', ttl);
         end
 
         function drawCuts(app)
@@ -740,9 +867,10 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             % interval edges dashed and each interval labelled by its fold (Blaine 2026-12-01).
             c = app.Cache;  cfg = c.cfg;  w = cfg.wave;  sp = cfg.sp;  H = app.H;  du = app.DistU;  U = app.DistName;
             lin = strcmp(app.P.plotScale, 'linear');  unf = strcmp(app.P.cutFold, 'unfolded');  u = sp.unf;
-            Pn = c.P / app.noiseFloor();                         % 0 dB = the median noise cell
-            if lin, V = Pn; ylab = 'Power (linear, median noise = 1)'; nf = 1;
-            else, V = 10*log10(max(Pn, 1e-30)); ylab = 'dB re median noise'; nf = 0; end
+            Pn = c.P / app.noiseFloor();                         % 0 dB = the noise (median cell without BF)
+            if cfg.bf.on, nlab = 'noise'; else, nlab = 'median noise'; end
+            if lin, V = Pn; ylab = ['Power (linear, ' nlab ' = 1)']; nf = 1;
+            else, V = 10*log10(max(Pn, 1e-30)); ylab = ['dB re ' nlab]; nf = 0; end
             if app.Sel > 0
                 m = c.meas(app.Sel);  t = c.truth(app.Sel);  row = m.peakRow;  col = m.peakCol;
                 lbl = sprintf('Target %d', app.Sel);
@@ -773,6 +901,7 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                 sl = sprintf('pulse n = %d', col - 1);
             end
             if sp.pcOn, what = 'matched-filter output'; else, what = 'raw echo (no pulse compression)'; end
+            if cfg.bf.on, what = sprintf('%s, beam %d', what, app.mapBeam()); end
             ui.SignalChainAppBase.sset(H.rcTxt, 'String', sprintf('%s through %s at %s%s', what, lbl, sl, rinfo));
             ui.SignalChainAppBase.sset(H.rc.XLabel, 'String', sprintf('Range (%s)', U));
             app.cutLim(H.rc, 'rcut', xlr, RadarAppExplorer.valLim(V(:, col), lin));
@@ -796,6 +925,7 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             end
             set(H.dcLine, 'XData', xd, 'YData', yd);
             if sp.dfOn, what = 'Doppler filter bank output'; else, what = 'slow-time samples (no Doppler filtering)'; end
+            if cfg.bf.on, what = sprintf('%s, beam %d', what, app.mapBeam()); end
             ui.SignalChainAppBase.sset(H.dcTxt, 'String', sprintf('%s through %s at range %.2f %s%s', ...
                 what, lbl, w.range_m(row)/du, U, dinfo));
             ui.SignalChainAppBase.sset(H.dc.XLabel, 'String', xlab);
@@ -814,6 +944,105 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                     set(H.dcTru, 'Visible', 'off');
                 end
                 set([H.rcTruTxt, H.dcTruTxt], 'String', sprintf('red dashed: truth (%s, CPI centre)', tl));
+            end
+            app.Stale.angle = true;
+            if app.L.bottom.SelectedTab == H.tabAng, app.drawAngleCut(); end
+        end
+
+        function b = mapBeam(app)
+            % Output beam shown on the map: the selected target's (centre beam without targets).
+            c = app.Cache;
+            if app.Sel >= 1 && app.Sel <= numel(c.beam), b = c.beam(app.Sel);
+            else, b = ceil(numel(c.cfg.bf.beamAz_deg) / 2); end
+        end
+
+        function drawAngleCut(app)
+            % Angle cut (Blaine 2026-12-06): at the selected target's peak cell, the method's
+            % output with the beam steered to every azimuth (left axis, same scale as the map) and
+            % the adapted pattern of the map's beam at that cell (right axis, dB re its peak).
+            % Span: the subarray field of view (default; no grating lobes) or -90...90 deg.
+            c = app.Cache;  cfg = c.cfg;  H = app.H;  bf = cfg.bf;
+            lin = strcmp(app.P.plotScale, 'linear');
+            if ~bf.on
+                set([H.acScan, H.acPat, H.acTru, H.acBeams, H.acSel, H.acLpr, H.acFov], 'Visible', 'off');
+                ui.SignalChainAppBase.sset(H.acTxt, 'Text', ...
+                    'Beamforming is off (Simulation panel): the map combines the channels, so there is no beam to steer');
+                app.Cache.ang = struct('az', [], 'scan', [], 'pattern', [], 'row', NaN, 'col', NaN, 'beam', NaN);
+                app.Stale.angle = false;
+                return
+            end
+            if app.Sel > 0, m = c.meas(app.Sel); row = m.peakRow; col = m.peakCol; lbl = sprintf('Target %d', app.Sel);
+            else, [~, i] = max(c.P(:)); [row, col] = ind2sub(size(c.P), i); lbl = 'map peak'; end
+            ib = app.mapBeam();
+            if strcmp(app.P.angSpan, 'full'), az = (-89:0.1:89).';
+            else, az = linspace(bf.fov_deg(1), bf.fov_deg(2), 600).'; end
+            r = core.beam.cellResponse(bf, c.Z, c.bfOut, row, col, az, ib);
+            sc = r.scan;  pt = r.pattern / max(r.pattern);
+            if lin, ys = sc; yp = pt; else, ys = 10*log10(max(sc, 1e-30)); yp = 10*log10(max(pt, 1e-12)); end
+            ax = H.ac;
+            set(H.acScan, 'XData', az, 'YData', ys, 'Visible', 'on');
+            set(H.acPat, 'XData', az, 'YData', yp, 'Visible', 'on');
+            if lin
+                yl = [0, ui.SignalChainAppBase.niceUp(max(ys))];  ax.YAxis(2).Limits = [0 1.05];
+                ax.YAxis(1).Label.String = sprintf('%s (linear, noise = 1)', app.statLabel(cfg, true));
+                ax.YAxis(2).Label.String = 'Adapted pattern (linear, peak = 1)';
+            else
+                yl = [5 * floor(min(max(prctile(ys, 2), max(ys) - 60), -5) / 5), 5 * ceil((max(ys) + 3) / 5)];
+                ax.YAxis(2).Limits = [-60 3];
+                ax.YAxis(1).Label.String = sprintf('%s (dB re noise)', app.statLabel(cfg, true));
+                ax.YAxis(2).Label.String = 'Adapted pattern (dB re peak)';
+            end
+            ax.YAxis(1).Limits = yl;  ax.XLim = az([1 end]);
+            top = yl(2) - 0.04 * diff(yl);
+            set(H.acBeams, 'XData', bf.beamAz_deg, 'YData', top + 0 * bf.beamAz_deg, 'Visible', 'on');
+            set(H.acSel, 'XData', bf.beamAz_deg(ib), 'YData', top, 'Visible', 'on');
+            if app.Sel > 0
+                t = c.truth(app.Sel);
+                set(H.acTru, 'XData', t.az_c_deg * [1 1], 'YData', yl, 'Visible', 'on');
+            else
+                set(H.acTru, 'Visible', 'off');
+            end
+            if strcmp(bf.method, 'jdl')                               % the beam's LPR span
+                L = bf.jdl.lprAz_deg(:, ib);  hw = rad2deg(bf.du / 2 / cosd(bf.beamAz_deg(ib)));
+                x0 = min(L) - hw;  x1 = max(L) + hw;
+                set(H.acLpr, 'Vertices', [x0 yl(1); x1 yl(1); x1 yl(2); x0 yl(2)], 'Faces', 1:4, 'Visible', 'on');
+            else
+                set(H.acLpr, 'Visible', 'off');
+            end
+            if strcmp(app.P.angSpan, 'full')
+                set(H.acFov, 'XData', [bf.fov_deg(1) * [1 1], NaN, bf.fov_deg(2) * [1 1]], ...
+                    'YData', [yl, NaN, yl], 'Visible', 'on');
+            else
+                set(H.acFov, 'Visible', 'off');
+            end
+            set(H.acNoise, 'YData', [1 1] * lin);
+            if strcmp(bf.method, 'jdl'), extra = '. Shaded: the beam''s JDL region (the scan centres one on every angle)'; else, extra = ''; end
+            ui.SignalChainAppBase.sset(H.acTxt, 'Text', sprintf(['%s at the %s cell (%.2f %s, %+.1f m/s). Left: output steered ' ...
+                'across azimuth (map scale); right: adapted pattern of beam %d (%.2f°)%s'], app.methodName(cfg), lbl, ...
+                cfg.wave.range_m(row) / app.DistU, app.DistName, cfg.sp.rdot_mps(min(col, numel(cfg.sp.rdot_mps))), ib, ...
+                bf.beamAz_deg(ib), extra));
+            app.Cache.ang = struct('az', az, 'scan', sc, 'pattern', r.pattern, 'atBeams', r.atBeams, ...
+                'row', row, 'col', col, 'beam', ib);
+            app.Stale.angle = false;
+        end
+
+        function s = methodName(~, cfg)
+            switch cfg.bf.method
+                case 'conventional', s = 'Conventional';
+                case 'mvdr',         s = 'MVDR';
+                case 'multibin',     s = 'Multi-bin post-Doppler STAP';
+                case 'jdl',          s = 'JDL STAP';
+            end
+        end
+
+        function s = statLabel(~, cfg, short)
+            if nargin < 3, short = false; end
+            if cfg.bf.stap && strcmp(cfg.bf.stat, 'ACE')
+                if short, s = 'ACE'; else, s = 'ACE (adaptive coherence, 0 to 1): 0 dB = 1'; end
+            elseif cfg.bf.stap
+                if short, s = 'AMF'; else, s = 'AMF (adaptive matched filter): 0 dB = the noise power'; end
+            else
+                if short, s = 'Beam power'; else, s = 'Beam power: 0 dB = the noise power (unit-norm weights)'; end
             end
         end
 
@@ -1112,6 +1341,29 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                 a.d_m / w.lambda_m, (a.numElem - 1) * a.d_m, a.M, a.numChan, part, numel(a.failed), a.numElem, ...
                 10*log10(max(nnz(a.alive), 1) * a.ge), 10*log10(a.M * a.ge), nnz(a.alive) * a.Pe_w, ...
                 rad2deg(0.886 * w.lambda_m / (a.numElem * a.d_m)));
+            bf = cfg.bf;
+            if bf.on
+                switch bf.method
+                    case 'multibin', dof = sprintf('%d x %d = %d weights per block of %d cells, %d training cells', ...
+                            a.numChan, bf.mb.bank, a.numChan * bf.mb.bank, bf.mb.cut, bf.mb.train);
+                    case 'jdl', dof = sprintf('%d beams x %d bins = %d weights per cell, ±%d training (+%d guard) cells', ...
+                            bf.jdl.nAng, bf.jdl.nDop, bf.jdl.nAng * bf.jdl.nDop, bf.jdl.train, bf.jdl.guard);
+                    case 'mvdr', dof = sprintf('%d weights, one covariance over the whole CPI', a.numChan);
+                    otherwise, dof = sprintf('%d fixed weights (taper %s)', a.numChan, app.P.bfTaper);
+                end
+                done = sum(c.bfOut.done);
+                app.C.roBf.Text = sprintf([ ...
+                    '%s: %s\n', ...
+                    'Beams: %s° (3-dB width %.2f°, spaced %.2f°)\n', ...
+                    'Map: beam %d; %d of %d beams computed, %.0f ms (cached per method)\n', ...
+                    'Clutter: %s\nSubarray field of view %.1f° to %.1f°%s'], app.methodName(cfg), dof, ...
+                    strjoin(compose('%.2f', bf.beamAz_deg.'), ', '), bf.bw3_deg, bf.bw3_deg / 2, ...
+                    app.mapBeam(), done, numel(bf.beamAz_deg), 1e3 * c.bfOut.time_s, ...
+                    app.clutterText(), bf.fov_deg(1), bf.fov_deg(2), app.noteText(bf));
+            else
+                app.C.roBf.Text = sprintf('Beamforming off: the map combines the channels (%s).\nClutter: %s', ...
+                    cfg.sp.chanView, app.clutterText());
+            end
             [po, vo] = core.scene.propagate(cfg.own, cfg.sim.t0_s);
             [h, pt] = core.scene.attitude(cfg.own, vo);
             app.C.roOwn.Text = sprintf('At t0: ENU (%.2f, %.2f, %.2f) %s\nspeed %.1f m/s, track %.1f°\nheading (nose) %.1f°, pitch %.1f°, crab %+.1f°', ...
@@ -1126,20 +1378,36 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                     'f_d %+.1f Hz → folded %+.2f Hz (%+d PRF), Ṙ fold %+.2f m/s\n', ...
                     'Range folds %d time(s); %.0f %% of the echo eclipsed\n', ...
                     'SNR per channel per pulse %.2f dB (Swerling %d, factor %.2f)\n', ...
-                    'Peak %.2f dB (on-bin %.2f); errors %+.1f m, %+.3f m/s\n', ...
+                    'Peak %.2f dB (expected %.2f%s); errors %+.1f m, %+.3f m/s\n', ...
                     'Heading (nose) %.1f°, track %.1f°, crab %+.1f°'], ...
                     cfg.sim.t0_s, kin0.R_m(1)/du, U, kin0.Rdot_mps(1), kin0.az_deg(1), kin0.el_deg(1), ...
                     t.R_c_m/du, U, t.Rdot_c_mps, t.Rddot_c_mps2, ...
                     t.fd_c_hz, t.fd_fold_hz, t.dopAmb, t.Rdot_fold_mps, t.rangeAmb, 100*t.eclFrac, ...
-                    t.snrCh_c_db, cfg.tgt(k).swerling, t.swFactor, m.peak_db, m.expected_db, m.errR_m, m.errRdot_mps, ...
+                    t.snrCh_c_db, cfg.tgt(k).swerling, t.swFactor, m.peak_db, m.expected_db, app.beamText(k), m.errR_m, m.errRdot_mps, ...
                     hk, trk, mod(hk - trk + 180, 360) - 180);
             end
         end
 
         function drawStatus(app)
-            tm = app.Timing;  lv = {'full recompute', 'from pulse compression', 'from Doppler filtering', 'map only'};
-            app.C.status.Text = sprintf('Update %.0f ms (%s): cube %.0f, PC %.0f, DF %.0f, map %.0f, drawing %.0f ms', ...
-                tm.total, lv{tm.level}, tm.cube, tm.pc, tm.df, tm.map, tm.draw);
+            tm = app.Timing;  lv = {'full recompute', 'from pulse compression', 'from Doppler filtering', 'beamforming / map'};
+            app.C.status.Text = sprintf('Update %.0f ms (%s): cube %.0f, clutter %.0f, PC %.0f, DF %.0f, BF %.0f, map %.0f, drawing %.0f ms', ...
+                tm.total, lv{tm.level}, tm.cube, tm.clutter, tm.pc, tm.df, tm.bf, tm.map, tm.draw);
+        end
+
+        function s = clutterText(app)
+            c = app.Cache;
+            if ~c.cfg.clut.on || isempty(c.ct.R_m), s = 'off'; return, end
+            s = sprintf('%d rings to the %.0f %s horizon, γ %.0f dB, peak ring %.1f dB', ...
+                numel(c.ct.R_m), c.ct.horizon_m / app.DistU, app.DistName, c.cfg.clut.gamma_db, max(c.ct.cnr_db));
+        end
+
+        function s = beamText(app, k)
+            c = app.Cache;
+            if c.cfg.bf.on && k <= numel(c.beam), s = sprintf(', beam %d', c.beam(k)); else, s = ''; end
+        end
+
+        function s = noteText(~, bf)
+            if isempty(bf.note), s = ''; else, s = ['\n' bf.note]; end
         end
 
         function col = objColor(~, o)
@@ -1150,7 +1418,7 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
     % ====================================================================== UI build
     methods (Access = private)
         function buildUI(app, vis)
-            app.buildFrame('Doppler Filter Explorer (IQ datacube from a target motion model)', vis);
+            app.buildFrame('Radar App Explorer (motion model -> IQ cube with clutter -> PC -> DF -> beamforming)', vis);
             c = 299792458;
             S = core.radar.paramSchema();  ch = @(n) S(strcmp({S.name}, n)).choices;
 
@@ -1194,6 +1462,10 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             G = app.addSection('Simulation', true, 'scene');
             app.addCheck(G, 'pcOn', 'Pulse compression (fast time)');
             app.addCheck(G, 'dfOn', 'Doppler filtering (slow time)');
+            app.addCheck(G, 'bfOn', 'Beamforming (across channels; method in Signal processing)');
+            app.addCheck(G, 'clutterOn', 'Ground clutter (constant gamma, out to the radar horizon)');
+            app.addSlider(G, 'clutterGamma_db', 'Clutter reflectivity γ (dB)', struct('fmt', '%.0f'));
+            app.addCheck(G, 'flatEarth', 'Flat earth (clutter geometry; else 6371 km sphere)');
             app.addCheck(G, 'eclipseOn', 'Eclipsing: receiver off while transmitting');
             app.addCheck(G, 'fastTimeDop', 'Doppler shift within each pulse (range-Doppler coupling)');
             gr = app.addRowGrid(G, {'1x', '1x'});
@@ -1254,6 +1526,29 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             app.addDropdown(G, 'dfTaper', 'Doppler taper', wins, wins);
             sl = app.addSlider(G, 'dopFftStep', 'Doppler FFT size (zero padding)', struct('fmt', '%.0f'));
             sl.MajorTicks = 0:4;  sl.MajorTickLabels = {'N', '2^k', '2x', '4x', '8x'};
+            app.addSubhead(G, 'Beamforming (across channels)');
+            app.addDropdown(G, 'bfMethod', 'Beamformer', {'Conventional', 'MVDR', 'Multi-bin post-Doppler STAP', 'JDL STAP'}, ch('bfMethod'));
+            app.addSlider(G, 'numBeams', 'Output beams (half a 3-dB beamwidth apart)', struct('fmt', '%.0f'));
+            app.addDropdown(G, 'bfStat', 'STAP map statistic', {'AMF (power, noise = 1)', 'ACE (coherence, 0 to 1)'}, ch('bfStat'));
+            sub = app.addSubSection(G, 'Conventional and MVDR', true, 'bfFixed', [0.3 0.3 0.3]);
+            app.addDropdown(sub.grid, 'bfTaper', 'Channel taper', wins, wins);
+            app.addSlider(sub.grid, 'mvdrLoad', 'MVDR loading (x mean channel power)', struct('fmt', '%.4f', 'lim', [0 0.1]));
+            app.BfSub.fixed = sub;
+            sub = app.addSubSection(G, 'Multi-bin post-Doppler STAP', true, 'bfMb', [0.3 0.3 0.3]);
+            app.addSlider(sub.grid, 'mbBanks', 'Doppler bins per snapshot', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'mbCutCells', 'Range cells per block (one covariance)', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'mbTrainCells', 'Training cells per block (both sides)', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'mbGuardCells', 'Guard cells each side of a block', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'mbDiagLoad', 'Loading (x noise power, noise-shaped)', struct('fmt', '%.1f'));
+            app.BfSub.mb = sub;
+            sub = app.addSubSection(G, 'JDL STAP', true, 'bfJdl', [0.3 0.3 0.3]);
+            app.addSlider(sub.grid, 'jdlAngBins', 'Beams per processing region (centred on each output beam)', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'jdlDopBins', 'Doppler bins per processing region', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'jdlTrainCells', 'Training cells each side', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'jdlGuardCells', 'Guard cells each side (keep the target out)', struct('fmt', '%.0f'));
+            app.addSlider(sub.grid, 'jdlDiagLoad', 'Loading (x noise power, noise-shaped)', struct('fmt', '%.2f'));
+            app.BfSub.jdl = sub;
+            app.C.roBf = app.addReadout(G, 6);
             app.addSubhead(G, 'Extent of interest (unfolded map)');
             ext = struct('scale', 1e3, 'fmt', '%.1f', 'dist', true, 'lim', [0 1000], 'box', [0 2000]);
             app.addSlider(G, 'rMin_m', 'Min range of interest (%s)', ext);
@@ -1334,11 +1629,18 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
 
             % ---------------- view "scene": processed datacube (x = range rate, y = range)
             g = uigridlayout(app.L.map, [2 1], 'RowHeight', {30, '1x'}, 'Padding', [4 2 4 4], 'RowSpacing', 2);
-            gt = uigridlayout(g, [1 2], 'ColumnWidth', {190, '1x'}, 'Padding', [0 0 0 0]);
+            gt = uigridlayout(g, [1 3], 'ColumnWidth', {190, 340, '1x'}, 'Padding', [0 0 0 0]);
             app.C.foldGroup = RadarAppExplorer.toggles(gt, '', {'Folded', 'Unfolded'}, {'folded', 'unfolded'}, ...
                 [86 86], {'One unambiguous interval in range and range rate (what the processor sees)', ...
                 'The folded map tiled over the extents of interest (Signal processing panel): every R_unamb in range, every λ·PRF/2 in range rate'}, ...
                 @(v) app.onControl('mapFold', v, false));
+            app.C.bfGroup = RadarAppExplorer.toggles(gt, '', {'Conventional', 'MVDR', 'Multi-bin', 'JDL'}, ...
+                {'conventional', 'mvdr', 'multibin', 'jdl'}, [92 64 78 56], ...
+                {'Conventional beams: fixed weights (steering x taper)', ...
+                 'MVDR: one adaptive spatial covariance over the whole CPI', ...
+                 'Multi-bin post-Doppler STAP: channels x adjacent Doppler bins, covariance per range block', ...
+                 'JDL STAP: 3 beams x 5 Doppler bins around each output beam, covariance per cell'}, ...
+                @(v) app.onControl('bfMethod', v, false));
             H.foldTxt = uilabel(gt, 'Text', '', 'FontSize', 10, 'FontColor', [0.35 0.35 0.35]);
             ax = uiaxes(g);
             ui.SignalChainAppBase.styleAxes(ax);
@@ -1488,6 +1790,35 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
             app.C.rcFold = app.cutToggle(gr);
             [H.dc, H.dcLine, H.dcTru, H.dcTxt, H.dcNoise, H.dcTruTxt, H.dcB, H.dcK, gd] = RadarAppExplorer.cutAxes(H.tabDop, 'Range rate (m/s)');
             app.C.dcFold = app.cutToggle(gd);
+            % angle cut (Blaine 2026-12-06): response across steering angle + adapted pattern
+            H.tabAng = uitab(app.L.bottom, 'Title', 'Angle cut (beamformer at the target cell)');
+            ga = uigridlayout(H.tabAng, [2 1], 'RowHeight', {28, '1x'}, 'Padding', [4 2 4 4], 'RowSpacing', 2);
+            gt = uigridlayout(ga, [1 2], 'ColumnWidth', {230, '1x'}, 'Padding', [0 0 0 0]);   % toggle | info
+            app.C.angGroup = RadarAppExplorer.toggles(gt, '', {'Subarray view', 'Full ±90°'}, {'subarray', 'full'}, ...
+                [110 110], {'Azimuths inside the subarrays'' 3-dB field of view (no grating lobes of the channel spacing)', ...
+                'Every azimuth: the channels are 4 elements apart, so the target reappears at grating lobes'}, ...
+                @(v) app.onControl('angSpan', v, false));
+            H.acTxt = uilabel(gt, 'Text', '', 'FontSize', 10, 'FontColor', [0.2 0.2 0.2], 'WordWrap', 'on');
+            ax = uiaxes(ga);
+            ui.SignalChainAppBase.styleAxes(ax);
+            yyaxis(ax, 'left');
+            H.acLpr = patch(ax, 'Faces', 1:4, 'Vertices', NaN(4, 2), 'FaceColor', [0.93 0.69 0.13], 'FaceAlpha', 0.15, ...
+                'EdgeColor', 'none', 'Visible', 'off');
+            H.acNoise = plot(ax, [-90 90], [0 0], ':', 'Color', [0.5 0.5 0.5]);
+            H.acScan = plot(ax, NaN, NaN, '-', 'Color', [0 0.45 0.74], 'LineWidth', 1.3);
+            H.acTru = plot(ax, [NaN NaN], [NaN NaN], 'r--', 'LineWidth', 1.2);
+            H.acFov = plot(ax, NaN, NaN, '-.', 'Color', [0.4 0.4 0.4], 'LineWidth', 1);
+            H.acBeams = plot(ax, NaN, NaN, 'v', 'MarkerSize', 8, 'Color', [0.2 0.2 0.2], 'MarkerFaceColor', 'w');
+            H.acSel = plot(ax, NaN, NaN, 'v', 'MarkerSize', 10, 'Color', [0.2 0.2 0.2], 'MarkerFaceColor', [0.2 0.2 0.2]);
+            yyaxis(ax, 'right');
+            H.acPat = plot(ax, NaN, NaN, '--', 'Color', [0.85 0.33 0.10], 'LineWidth', 1.1);
+            yyaxis(ax, 'left');
+            xlabel(ax, 'Steering azimuth from the nose (°, + right)');
+            legend(ax, [H.acScan, H.acPat, H.acTru, H.acSel, H.acFov, H.acLpr], {'Output steered across azimuth', ...
+                'Adapted pattern of the map''s beam', 'Target truth (CPI centre)', 'Map''s beam (▼ = output beams)', ...
+                'Subarray field of view', 'JDL processing region'}, 'Location', 'southwest', 'AutoUpdate', 'off', 'FontSize', 9);
+            H.ac = ax;
+            app.L.bottom.SelectionChangedFcn = @(~, e) app.onBottomTab(e.NewValue);
             app.H = H;
             app.showView('scene');
         end
@@ -1532,6 +1863,10 @@ classdef RadarAppExplorer < ui.SignalChainAppBase
                 'Tooltip', 'New Swerling fluctuation draw for this target (one per CPI); noise and other targets unchanged');
             app.RoTgt{k} = app.addReadout(g, 7);
             app.TgtSub(k) = sub;
+        end
+
+        function onBottomTab(app, tab)
+            if tab == app.H.tabAng && app.Stale.angle, app.drawAngleCut(); end
         end
 
         function bg = cutToggle(app, g)

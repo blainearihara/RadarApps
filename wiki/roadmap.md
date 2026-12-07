@@ -14,18 +14,17 @@ tags: [roadmap, status]
 | [[array-pattern-explorer]] | done | done | done | done | done | done | done |
 | [[fft-explorer]] | done | done | done | done | done | done | done |
 | [[doppler-filter-app]] | done | M2 + revision rounds 1-14 | core + smoke (17) | — | — | — | active |
-| [[radar-app-explorer]] | M1 (beam + clutter) | M0 branch | core (7) + smoke (17) | not wanted | — | — | active |
+| [[radar-app-explorer]] | done (beam + clutter) | M3 (selector, map per beam, angle cut, caching) | core (8) + smoke (23) | not wanted | — | — | active |
 
 Full test suite: 116/116 pass (2026-11-30, run in batches of about 3 min in all: core 72 in 10 s,
 Doppler smoke 11 in 81 s, MFE smoke 13 in 36 s, APE smoke 9 in 21 s, FFT smoke 11 in 32 s).
 A single `runTests` call through the MCP link has crashed MATLAB; run in batches.
 
 ## Next
-1. **Radar App Explorer** (App 5, [[radar-app-explorer]]): M0 branch and M1 core (four
-   beamformers, ground clutter) done 2026-12-07. Waiting on Blaine: JDL outer beams outside the
-   LPR (empty), JDL guard-cell default (self-nulling), `SimConfig.beamAngles` (beam spacing).
-   Next: M3 UI (selector, map per beam, Angle cut tab, read-outs, clutter/method caching, drag
-   behaviour for the ~1-2 s stages), then presets, README, guide. No companion script (Blaine).
+1. **Radar App Explorer** (App 5, [[radar-app-explorer]]): M0, M1 and M3 done 2026-12-07
+   (four beamformers, ground clutter, Angle cut tab, caching, heavy updates on release; JDL LPR
+   per beam, 6 guard cells, beams half a 3-dB beamwidth apart). Next: Blaine's review of the UI,
+   presets with one teaching point each, README section, guide. No companion script (Blaine).
 2. **Doppler Filter Explorer** (App 4), paused 2026-12-06 after revision round 14 (Math view,
    Beam response tab; [[doppler-filter-revisions-2]]). Still open for its definition of done:
    M3 (presets with one teaching point each, more cuts), M4 companion script, README section,

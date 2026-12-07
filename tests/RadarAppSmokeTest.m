@@ -18,7 +18,9 @@ classdef RadarAppSmokeTest < matlab.unittest.TestCase
         function build(tc)
             tc.App = RadarAppExplorer('Visible', 'off');
             tc.addTeardown(@() tc.App.close());
-            tc.App.setParam('distUnit', 'km');          % tests read km; the default nmi is checked in a16
+            % a01-a17 are App 4's tests: no clutter, no beamforming (the channel-combined map);
+            % r01 on test the beamforming and clutter of this app
+            tc.App.setParams(struct('distUnit', 'km', 'clutterOn', false, 'bfOn', false));   % km: a16 checks nmi
         end
     end
 
@@ -448,7 +450,7 @@ classdef RadarAppSmokeTest < matlab.unittest.TestCase
             tc.verifyEqual(b.L.views.rdm.Visible, matlab.lang.OnOffSwitchState.on);
             tc.verifyEqual(b.L.views.scene.Visible, matlab.lang.OnOffSwitchState.off);
             b.showFigures('scene');
-            b.setParam('chanView', 'max');                               % the noise-floor check below is for max
+            b.setParams(struct('chanView', 'max', 'clutterOn', false, 'bfOn', false));   % App 4's check: max over channels
             tc.verifyEqual(b.C.distGroup.SelectedObject.Text, 'nmi');
             tc.verifyEqual(b.Spec.duty.lbl.Text, 'Duty cycle (%): pulse width T = duty × PRI');
             tc.verifyEqual(b.Spec.failPct.lbl.Text, 'Failed elements (%)');
@@ -495,6 +497,98 @@ classdef RadarAppSmokeTest < matlab.unittest.TestCase
             a.setParams(struct('prf_hz', w.prf_hz, 'distUnit', 'nmi'));
             a.snapshot(fullfile(root, 'out', 'doppler_math.png'));
             a.showFigures('scene');
+        end
+            % ---------------- Radar App Explorer: clutter and beamforming (M3, 2026-12-07)
+        function r01_defaultJdlMapAndAngleCut(tc)
+            a = tc.App;  a.setParams(struct('clutterOn', true, 'bfOn', true, 'bfMethod', 'jdl'));
+            r = a.result();  m = r.meas;  bf = r.cfg.bf;
+            [~, b0] = min(abs(bf.beamAz_deg - r.truth.az_c_deg));
+            a.showTab('angle');  g = a.angleCut();
+            [~, i] = max(g.scan);
+            fprintf('\nr01 JDL beam %d (%.2f deg): peak %.2f dB (exp %.2f); angle-cut max at %.2f deg (truth %.2f), map cell %.2f dB = cut %.2f dB\n', ...
+                r.beam, bf.beamAz_deg(r.beam), m.peak_db, m.expected_db, g.az(i), r.truth.az_c_deg, ...
+                10*log10(r.P(g.row, g.col)), 10*log10(g.atBeams(g.beam)));
+            tc.verifyEqual(r.beam, b0);
+            tc.verifyEqual(m.peak_db, m.expected_db, 'AbsTol', 2);
+            tc.verifyEqual(g.az(i), r.truth.az_c_deg, 'AbsTol', 0.5);
+            tc.verifyEqual(g.atBeams(g.beam), r.P(g.row, g.col), 'RelTol', 1e-9);
+            tc.verifyEqual(numel(g.az), 600);
+            a.setParam('angSpan', 'full');  g = a.angleCut();
+            tc.verifyEqual(numel(g.az), numel(-89:0.1:89));
+        end
+
+        function r02_methodsShareTheInputAndAreCached(tc)
+            a = tc.App;  a.setParams(struct('clutterOn', true, 'bfOn', true, 'bfMethod', 'conventional'));
+            Z = a.result().Z;  ms = zeros(1, 4);  pk = ms;
+            names = {'mvdr', 'multibin', 'jdl', 'conventional'};
+            for k = 1:4
+                a.setParam('bfMethod', names{k});
+                tc.verifyEqual(a.result().Z, Z);                    % same Doppler-filtered cube
+                pk(k) = a.result().meas.peak_db;
+            end
+            for k = 1:4                                             % second pass: all cached
+                a.setParam('bfMethod', names{k});  ms(k) = a.Timing.bf;
+            end
+            o = core.beam.process(a.result().cfg.bf, Z);            % the map is the core's output
+            fprintf('\nr02 peaks MVDR %.2f, multi-bin %.2f, JDL %.2f, conventional %.2f dB; BF ms when cached %s\n', pk, mat2str(round(ms)));
+            tc.verifyEqual(a.result().P, o.P(:, :, a.result().beam), 'RelTol', 1e-12);
+            tc.verifyLessThan(ms, 1);
+        end
+
+        function r03_clutterIsCachedByItsInputs(tc)
+            a = tc.App;  a.setParams(struct('clutterOn', true, 'bfOn', true, 'bfMethod', 'conventional'));
+            C = a.result().C;
+            a.setParam('t0_s', 3);  t1 = a.Timing.clutter;
+            a.setTarget(1, 'range_m', 130e3);  t2 = a.Timing.clutter;
+            a.setParam('ownVE_mps', -300);  t3 = a.Timing.clutter;
+            fprintf('\nr03 clutter ms: t0 change %.0f, target edit %.0f, ownship speed %.0f\n', t1, t2, t3);
+            tc.verifyEqual([t1 t2], [0 0]);
+            tc.verifyGreaterThan(t3, 100);
+            tc.verifyNotEqual(a.result().C, C);
+            a.setParam('clutterOn', false);
+            tc.verifyEqual(nnz(a.result().C), 0);
+        end
+
+        function r04_heavyDragsWaitForRelease(tc)
+            a = tc.App;  a.setParams(struct('bfOn', true, 'bfMethod', 'jdl'));
+            s = a.Spec.t0_s;
+            s.sl.ValueChangingFcn(s.sl, struct('Value', 3));        % dragging: STAP waits
+            tc.verifyEqual(a.P.t0_s, 0);
+            tc.verifySubstring(a.C.status.Text, 'Release');
+            s.sl.Value = 3;  s.sl.ValueChangedFcn(s.sl, []);        % release
+            tc.verifyEqual(a.P.t0_s, 3);
+            a.setParam('bfMethod', 'conventional');                 % cheap: follows the drag
+            s.sl.ValueChangingFcn(s.sl, struct('Value', 4));
+            tc.verifyEqual(a.P.t0_s, 4);
+        end
+
+        function r05_switchesAndFallbacks(tc)
+            a = tc.App;  a.setParams(struct('bfOn', true, 'bfMethod', 'multibin'));
+            tc.verifyEqual(a.BfSub.mb.btn.Visible, matlab.lang.OnOffSwitchState('on'));
+            tc.verifyEqual(a.BfSub.jdl.btn.Visible, matlab.lang.OnOffSwitchState('off'));
+            tc.verifyEqual(a.BfSub.fixed.btn.Visible, matlab.lang.OnOffSwitchState('off'));
+            a.setParam('bfStat', 'ACE');  P = a.result().P;
+            tc.verifyLessThanOrEqual(max(P(:)), 1 + 1e-12);
+            a.setParam('dfOn', false);                              % STAP needs Doppler bins
+            c = a.result().cfg;
+            tc.verifyEqual(c.bf.method, 'conventional');
+            tc.verifySubstring(a.H.map.Title.String{2}, 'STAP needs Doppler filtering');
+            a.setParams(struct('dfOn', true, 'bfOn', false));
+            tc.verifySize(a.result().P, size(a.result().Z, [1 2]));
+            tc.verifyTrue(all([a.C.viewGroup.Children.Enable] == 'on'));
+            a.showTab('angle');
+            tc.verifySubstring(a.H.acTxt.Text, 'Beamforming is off');
+        end
+
+        function r06_updateTimesAndSnapshot(tc)
+            a = tc.App;  a.setParams(struct('clutterOn', true, 'bfOn', true, 'bfMethod', 'conventional'));
+            a.showFigures('rdm');  a.showTab('angle');
+            ms = a.timeParamUpdates('t0_s', [1 2 3]);
+            a.setParam('bfMethod', 'jdl');
+            msJ = a.timeParamUpdates('t0_s', [4 5]);
+            fprintf('\nr06 ms per t0 update with clutter (cached): conventional %.0f, JDL %.0f\n', ms, msJ);
+            f = fullfile(tempdir, 'r06.png');  a.snapshot(f);
+            tc.verifyTrue(isfile(f));
         end
     end
 end

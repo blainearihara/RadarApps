@@ -216,3 +216,13 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Findings for Blaine: JDL outer beams empty (outside the 3-beam LPR), JDL self-nulls the target
   with 2 guard cells (−7.2 dB), STAP noise means above 1 (range-correlated training cells).
 - Blaine: no companion script for this app; nmi slider fix confirmed; Doppler app stays as is.
+
+## [2026-12-07] session | App 5 M3: beamformer selector, map per beam, angle cut, caching
+- Blaine's decisions: JDL LPR centred on each output beam ([[jdl-lpr-per-beam]]), JDL guard
+  cells 6, output beams half a 3-dB beamwidth apart, heavy updates on slider release.
+- UI: Beamforming / clutter switches, method dropdown + toggle above the map, per-method
+  sub-panels, read-out, Angle cut tab (scan + adapted pattern, subarray view | ±90°).
+- Caching: clutter by its inputs, each method's output by cube version and settings (switch
+  21–28 ms); JDL computes only the beams the targets need.
+- Tests: BeamCoreTest 8/8, RadarAppSmokeTest 23/23 (a01–a17 run with clutter and BF off).
+- Lessons in [[matlab-mcp]]: 140 s MCP reply limit, hidden app lost between calls, struct({key}).

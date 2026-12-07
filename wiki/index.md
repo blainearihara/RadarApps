@@ -13,7 +13,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[doppler-filter-app]] — App 4 (in progress): Doppler Filter Explorer on an IQ cube from a motion model
 - [[doppler-filter-revisions]] — App 4: Blaine's revision rounds 1-5 (what was asked, built, and Claude's choices)
 - [[doppler-filter-revisions-2]] — App 4: revision rounds 6 onward (headings, pattern overlay, unfolding, tx taper, per-target Swerling)
-- [[radar-app-explorer]] — App 5 (in progress): branched from App 4; ground clutter and four beamformers (conventional, MVDR, multi-bin STAP, JDL STAP)
+- [[radar-app-explorer]] — App 5 (in progress): branched from App 4; ground clutter, four beamformers (conventional, MVDR, multi-bin STAP, JDL STAP), angle cut
 
 ## Conventions
 - [[app-architecture]] — classdef + uifigure, +core/+ui split, schema → defaults → validate, caching
@@ -38,6 +38,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[targets-placed-in-beam]] — targets by range + azimuth offset from the beam centre
 - [[noise-normalized-processing]] — unit noise per sample; PC and DF keep noise at 0 dB
 - [[swerling-per-cpi]] — one RCS draw per CPI (calcPdPfa convention)
+- [[jdl-lpr-per-beam]] — JDL's 3 LPR beams centred on each output beam (ref centres one LPR on the steering angle)
 
 ## Concepts
 - [[pulse-compression]] — matched filter, SNR gain, measured LFM/NLFM sidelobes
