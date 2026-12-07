@@ -206,3 +206,13 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 ## [2026-12-06] decision | CLAUDE.md: app list and test-running rule
 - With Blaine's OK: CLAUDE.md lists the Doppler Filter Explorer (paused), names beamforming as
   next, and says to run tests in batches (one full `runTests` call has crashed MATLAB).
+
+## [2026-12-07] session | App 5 Radar App Explorer: M0 branch, M1 beamforming core and clutter
+- New app `RadarAppExplorer` branched from the Doppler Filter Explorer (smoke 17/17); new
+  `+core/+radar`, `+core/+beam` (conventional, MVDR, multi-bin STAP, JDL STAP, angle cut) and
+  `core.scene.clutterCube` adapted from Blaine's ref/ files (copied there today with GetParams).
+- BeamCoreTest 7/7: matches Blaine's classes (≤ 5e-12), padded-FFT STAP checked per cell; numbers
+  in [[stap-and-clutter]].
+- Findings for Blaine: JDL outer beams empty (outside the 3-beam LPR), JDL self-nulls the target
+  with 2 guard cells (−7.2 dB), STAP noise means above 1 (range-correlated training cells).
+- Blaine: no companion script for this app; nmi slider fix confirmed; Doppler app stays as is.

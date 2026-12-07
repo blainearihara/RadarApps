@@ -13,6 +13,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[doppler-filter-app]] — App 4 (in progress): Doppler Filter Explorer on an IQ cube from a motion model
 - [[doppler-filter-revisions]] — App 4: Blaine's revision rounds 1-5 (what was asked, built, and Claude's choices)
 - [[doppler-filter-revisions-2]] — App 4: revision rounds 6 onward (headings, pattern overlay, unfolding, tx taper, per-target Swerling)
+- [[radar-app-explorer]] — App 5 (in progress): branched from App 4; ground clutter and four beamformers (conventional, MVDR, multi-bin STAP, JDL STAP)
 
 ## Conventions
 - [[app-architecture]] — classdef + uifigure, +core/+ui split, schema → defaults → validate, caching
@@ -49,6 +50,7 @@ Rules for using and maintaining this wiki: `../CLAUDE.md`. Start with [[roadmap]
 - [[grating-lobes]] — sine space, spacing, scan limits
 - [[dft-as-filter-bank]] — DFT/FFT, zero padding, leakage, processing gain
 - [[doppler-filtering]] — slow-time DFT, folding, resolution, gains, acceleration smear; App 4 numbers
+- [[stap-and-clutter]] — constant-gamma clutter, the four beamformers compared, checks against ref/, STAP lessons
 
 ## Shared code
 - [[teaching-app-base]] — `+ui/TeachingAppBase.m`, the base class of every app

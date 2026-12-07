@@ -1,7 +1,7 @@
 ---
 status: active
-updated: 2026-12-06
-verified: 2026-12-06
+updated: 2026-12-07
+verified: 2026-12-07
 files: [apps/, tests/, docs/guides/]
 tags: [roadmap, status]
 ---
@@ -14,23 +14,23 @@ tags: [roadmap, status]
 | [[array-pattern-explorer]] | done | done | done | done | done | done | done |
 | [[fft-explorer]] | done | done | done | done | done | done | done |
 | [[doppler-filter-app]] | done | M2 + revision rounds 1-14 | core + smoke (17) | — | — | — | active |
+| [[radar-app-explorer]] | M1 (beam + clutter) | M0 branch | core (7) + smoke (17) | not wanted | — | — | active |
 
 Full test suite: 116/116 pass (2026-11-30, run in batches of about 3 min in all: core 72 in 10 s,
 Doppler smoke 11 in 81 s, MFE smoke 13 in 36 s, APE smoke 9 in 21 s, FFT smoke 11 in 32 s).
 A single `runTests` call through the MCP link has crashed MATLAB; run in batches.
 
 ## Next
-1. **Beamforming app** (App 5): Blaine starts it in a fresh session (said 2026-12-06). Not yet
-   specified: start with a proposal (CLAUDE.md §6: parameter schema, ASCII layout, milestones) and
-   ask first whether it builds on the Doppler app's datacube and `ui.SignalChainAppBase` (the
-   series plan adds one processing stage per app; channels are already in the cube) or stands
-   alone. Read [[doppler-filter-app]], [[signal-chain-app-base]], [[array-pattern-explorer]] first.
+1. **Radar App Explorer** (App 5, [[radar-app-explorer]]): M0 branch and M1 core (four
+   beamformers, ground clutter) done 2026-12-07. Waiting on Blaine: JDL outer beams outside the
+   LPR (empty), JDL guard-cell default (self-nulling), `SimConfig.beamAngles` (beam spacing).
+   Next: M3 UI (selector, map per beam, Angle cut tab, read-outs, clutter/method caching, drag
+   behaviour for the ~1-2 s stages), then presets, README, guide. No companion script (Blaine).
 2. **Doppler Filter Explorer** (App 4), paused 2026-12-06 after revision round 14 (Math view,
    Beam response tab; [[doppler-filter-revisions-2]]). Still open for its definition of done:
    M3 (presets with one teaching point each, more cuts), M4 companion script, README section,
-   guide. Waiting on Blaine: does the target Range / Position E/N/U slider still lock in nmi
-   (round-8 fix, never confirmed)? The revisions page is at ~157 lines: put round 15+ on a new
-   page.
+   guide. The nmi slider fix was confirmed by Blaine 2026-12-07. The revisions page is at ~157
+   lines: put round 15+ on a new page.
 3. Future ideas (from the original series plan, not yet requested in detail): ambiguity function
    explorer, Doppler/blind-speed explorer, CFAR explorer, STAP angle-Doppler explorer.
 
