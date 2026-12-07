@@ -38,8 +38,6 @@ A single `runTests` call through the MCP link has crashed MATLAB; run in batches
 - iCloud "Optimize Mac Storage" keeps evicting repo files (git objects and refs included, ~310
   files by 2026-12-06), which breaks git until they are downloaded again. Blaine's call: turn the
   option off, or keep `ClaudeProjects` outside iCloud-synced Documents. See [[git-and-shell]].
-- CLAUDE.md still says "Next: Doppler filtering" and "78 tests ... as of 2026-11-27": out of date;
-  edit proposed to Blaine 2026-12-06.
 - App 4 update rate 240 ms at 20 channels (target ~30/s). Options to discuss: single precision,
   lighter scene redraw, fewer channels while dragging. With the Antenna view open, a t0 drag
   also redraws the antenna figures (409 ms/update, 2026-11-29): only the target markers depend on t0.

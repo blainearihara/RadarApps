@@ -202,3 +202,7 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
 - Next session: a new beamforming app, starting from a proposal (questions listed in [[roadmap]]).
 - iCloud had evicted ~310 repo files (git said the branch was broken); downloaded them again via
   MATLAB on the Mac. Lesson in [[git-and-shell]]; the sprintf/LaTeX gotcha in [[matlab-mcp]].
+
+## [2026-12-06] decision | CLAUDE.md: app list and test-running rule
+- With Blaine's OK: CLAUDE.md lists the Doppler Filter Explorer (paused), names beamforming as
+  next, and says to run tests in batches (one full `runTests` call has crashed MATLAB).

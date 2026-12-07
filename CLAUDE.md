@@ -7,7 +7,7 @@ requirement, preference or lesson that is written down here or in the wiki.
 
 The repo is a series of interactive MATLAB teaching apps for radar signal processing, each paired
 with a bare-minimum math script and a guide. Apps so far: Matched-Filter Explorer, Array Pattern
-Explorer, FFT Explorer. Next: Doppler filtering (built on `ref/DopplerFilter.m`).
+Explorer, FFT Explorer, Doppler Filter Explorer (paused; see `wiki/roadmap.md`). Next: beamforming.
 
 Change this file only with Blaine's OK. Propose the exact edit when a session shows a rule is
 wrong or missing.
@@ -155,8 +155,8 @@ Details and the reasons behind them are in `wiki/conventions/`. The rules themse
 Full list in `wiki/environment/`. The ones that bite most often:
 
 - **Setup:** Mac with MATLAB R2026b, driven through the MathWorks MATLAB MCP server. Repo at
-  `~/Documents/ClaudeProjects/RadarApps`. Tests: `setupPaths; runTests` (78 tests, about 2 min,
-  as of 2026-11-27).
+  `~/Documents/ClaudeProjects/RadarApps`. Tests: `setupPaths; runTests`, run in batches
+  (core tests, then one smoke-test file per call): one full `runTests` call has crashed MATLAB.
 - **Never run `restoredefaultpath`:** it breaks the MATLAB MCP link until MATLAB restarts.
 - **Before re-running a changed `classdef`:**
   `delete(findall(groot,'Type','figure')); delete(timerfindall); clear all; rehash`.
