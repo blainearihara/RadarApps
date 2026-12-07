@@ -195,3 +195,10 @@ Append-only. Newest at the bottom. Format: `## [YYYY-MM-DD] <type> | <subject>`
   selected target's radar equation, PC/DF/BF gains and the SNR budget (see
   [[doppler-filter-revisions-2]]).
 - Test a17; Doppler smoke 17/17; checkcode 0. The nmi-slider fix still awaits Blaine's check.
+
+## [2026-12-06] session | Wrap-up: Doppler app paused, beamforming app next
+- Doppler Filter Explorer paused after round 14; M3 presets/cuts, companion script, README and
+  guide still open ([[roadmap]]). The nmi-slider fix still awaits Blaine's check.
+- Next session: a new beamforming app, starting from a proposal (questions listed in [[roadmap]]).
+- iCloud had evicted ~310 repo files (git said the branch was broken); downloaded them again via
+  MATLAB on the Mac. Lesson in [[git-and-shell]]; the sprintf/LaTeX gotcha in [[matlab-mcp]].

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-29
+updated: 2026-12-06
 verified: 2026-11-29
 files: [apps/DopplerFilterExplorer.m, +core/+doppler/unfoldAxes.m, +core/+doppler/unfoldMap.m, +ui/SignalChainAppBase.m, +core/+scene/, +core/+doppler/, tests/SceneCoreTest.m, tests/DopplerCoreTest.m, tests/DopplerAppSmokeTest.m]
 tags: [app, doppler, datacube, motion-model]
@@ -12,7 +12,8 @@ from a monostatic, multi-target ENU motion model, with pulse compression and Dop
 switchable so each stage's effect is visible. First of a series that adds one signal-processing
 stage per app (beamforming next). Name: `DopplerFilterExplorer`.
 
-Status: **M1 (core + tests) and M2 (layout, app, smoke test) done 2026-11-28.** M3 more cuts
+Status: **paused 2026-12-06 after revision round 14** (next: beamforming app; open items in
+[[roadmap]]). **M1 (core + tests) and M2 (layout, app, smoke test) done 2026-11-28.** M3 more cuts
 (slow-time phase, truth over CPI, truth-vs-measured table) and presets · M4 companion script,
 README, guide. Launch: `setupPaths; app = DopplerFilterExplorer;`. Design: [[scene-fresh-motion-model]], [[scene-two-level-time]],
 [[targets-placed-in-beam]], [[noise-normalized-processing]], [[swerling-per-cpi]]; code map in

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-27
+updated: 2026-12-06
 verified: 2026-11-27
 files: [.gitignore]
 tags: [environment, git]
@@ -24,5 +24,12 @@ tags: [environment, git]
   evicted and `git commit` failed with "unable to append to '.git/logs/HEAD': Resource deadlock
   avoided" (2026-12-05). Fix: `device_stage_files` on both files (hydrates them), remove the
   leftover `.lock` files, commit again.
+  By 2026-12-06 about 310 repo files had been evicted (226 git objects, `refs/heads/main`,
+  `wiki/index.md`, `wiki/log.md`, code): `git status` said "your current branch appears to be
+  broken". Faster fix than staging 50 at a time: read every file on the Mac through MATLAB,
+  `system('cd ~/Documents/ClaudeProjects/RadarApps && brctl download . ; find . -type f
+  -not -path "./ref/*" -print0 | xargs -0 cat > /dev/null')` (the MCP call timed out at 140 s
+  but finished; all files were back a minute later). Lasting fix is Blaine's: turn off
+  "Optimize Mac Storage" or keep repos outside iCloud-synced Documents (see [[roadmap]]).
 - `.gitignore`: `out/`, `scripts/out/`, `*.asv`, `*.mat`, `.DS_Store`, `ref/*` except
   `WaveformGenerator.m`, `.obsidian/`.

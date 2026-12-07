@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-28
+updated: 2026-12-06
 verified: 2026-11-27
 files: []
 tags: [environment, matlab]
@@ -43,3 +43,7 @@ Blaine runs MATLAB R2026b on his Mac; Claude drives it through the MathWorks MAT
 - **2026-11-29: a full `runTests` (~110 s) in one call ended with "Framework Error" and MATLAB
   restarted** (then `AlreadyCancelledException` once). Run the suite in batches (core tests /
   Doppler tests / app smoke tests), each well under ~90 s.
+- LaTeX in `sprintf` format strings (uilabel `Interpreter 'latex'`): double every backslash
+  (`\\frac`, `\\;`, `\\quad`). A single `\;` warns "Escaped character '\;' is not valid" and the
+  rest of the string is dropped (DopplerFilterExplorer Math view, 2026-12-05). A `%` in a label
+  passed through `sprintf` eats the next character ("(%)" lost its ")", round 12).
